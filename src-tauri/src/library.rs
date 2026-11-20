@@ -2,10 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use uuid::Uuid;
 
+use crate::cover::{self, CoverOutcome, CoverSpec, Fit};
 use crate::db;
 use crate::error::AppError;
 use crate::formats;
@@ -64,6 +65,100 @@ pub struct Library {
 
 const SUPPORTED: [&str; 2] = ["epub", "pdf"];
 const UNKNOWN_AUTHOR: &str = "Unknown Author";
+
+/// Per-device upload options, resolved by the frontend from the device's
+/// profile and the user's overrides.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendOptions {
+    /// Convert EPUBs to KEPUB. Only meaningful for Kobos.
+    pub kepub: bool,
+    /// File books into Calibre-style "Last, First" author folders.
+    pub author_folders: bool,
+    /// Target cover size; `None` leaves the cover untouched.
+    pub cover_width: Option<u32>,
+    pub cover_height: Option<u32>,
+    /// "crop", "stretch", or "fit".
+    #[serde(default)]
+    pub cover_fit: String,
+}
+
+impl SendOptions {
+    fn cover_spec(&self, format: &str) -> Option<CoverSpec> {
+        if format != "epub" {
+            return None
+        }
+        let width = self.cover_width?;
+        let height = self.cover_height?;
+        if width == 0 || height == 0 {
+            return None
+        }
+        Some(CoverSpec {
+            width,
+            height,
+            fit: Fit::parse(&self.cover_fit),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SendResult {
+    pub path: String,
+    /// Something the user should know about this send, if anything.
+    pub warning: Option<String>,
+}
+
+/// Write `source` to `target`, resizing the cover when a spec is given.
+/// Falls back to a plain copy whenever the cover can't be rewritten, so a
+/// send never fails over a cosmetic problem.
+fn write_book(
+    source: &Path,
+    target: &Path,
+    cover: Option<CoverSpec>,
+) -> Result<CoverOutcome, AppError> {
+    if let Some(spec) = cover {
+        let outcome = cover::rewrite(source, target, spec)?;
+        if matches!(outcome, CoverOutcome::Rewritten) {
+            return Ok(outcome)
+        }
+        fs::copy(source, target)?;
+        return Ok(outcome)
+    }
+    fs::copy(source, target)?;
+    Ok(CoverOutcome::NoCover)
+}
+
+fn note_cover(outcome: &CoverOutcome, warning: &mut Option<String>) {
+    let CoverOutcome::Skipped(reason) = outcome else {
+        return
+    };
+    let message = format!("Cover left as-is: {reason}");
+    *warning = Some(match warning.take() {
+        Some(existing) => format!("{existing} {message}"),
+        None => message,
+    });
+}
+
+/// Warn when the reader can't open the format at all, so a send that will
+/// never show up on the device isn't a silent success.
+fn format_warning(kind: &str, format: &str) -> Option<String> {
+    let supported: &[&str] = match kind {
+        "xteink" => &["epub", "txt", "xtc", "xtch"],
+        "kobo" => &["epub", "pdf"],
+        "kindle" => &["epub", "pdf", "mobi", "azw3"],
+        _ => return None,
+    };
+    if supported.contains(&format) {
+        return None
+    }
+    Some(match kind {
+        "xteink" => format!(
+            "Xteink readers open EPUB and TXT only — this {format} was copied but won't appear on the shelf."
+        ),
+        _ => format!("{kind} readers may not open {format} files."),
+    })
+}
 
 impl Library {
     pub fn open(root: PathBuf) -> Result<Self, AppError> {
@@ -149,20 +244,21 @@ impl Library {
         Ok(())
     }
 
-    /// Copy a book file onto a mounted e-reader volume; returns the
-    /// destination path. EPUBs sent to a Kobo can be converted to KEPUB
-    /// on the way, and books can be filed into per-author folders
-    /// (Calibre-style) instead of the volume root.
+    /// Copy a book file onto a mounted e-reader volume.
+    ///
+    /// The per-device options decide the shape of the copy: EPUBs sent to a
+    /// Kobo can be converted to KEPUB on the way, books can be filed into
+    /// per-author folders (Calibre-style) instead of the volume root, and the
+    /// cover image can be resized to the reader's screen so it fills it.
     pub fn send_to_device(
         &self,
         book_id: &str,
         volume: &Path,
         kind: &str,
-        kepub: bool,
-        author_folder: bool,
-    ) -> Result<std::path::PathBuf, AppError> {
-        let row = db::get_book(&self.conn, book_id)?
-            .ok_or_else(|| AppError::msg("book not found"))?;
+        options: &SendOptions,
+    ) -> Result<SendResult, AppError> {
+        let row = db::get_book(&self.conn, book_id)?;
+        let row = row.ok_or_else(|| AppError::msg("book not found"))?;
         let source = self.root.join(&row.file_path);
         if !source.exists() {
             return Err(AppError::msg("book file is missing from the library"));
@@ -170,7 +266,7 @@ impl Library {
 
         let target_dir = if kind == "kindle" {
             crate::devices::target_dir(volume, kind)
-        } else if author_folder {
+        } else if options.author_folders {
             let author = row.author.as_deref().unwrap_or("Unknown Author");
             let folder = crate::devices::author_folder_name(volume, author);
             volume.join(sanitize_component(&folder))
@@ -186,17 +282,32 @@ impl Library {
             .unwrap_or("book.epub")
             .to_string();
 
-        let target = if kepub && kind == "kobo" && row.format == "epub" {
+        let cover = options.cover_spec(row.format.as_str());
+        let mut warning = format_warning(kind, &row.format);
+
+        let target = if options.kepub && kind == "kobo" && row.format == "epub" {
             let stem = base.strip_suffix(".epub").unwrap_or(&base);
             let target = target_dir.join(format!("{stem}.kepub.epub"));
-            crate::kepub::convert_epub(&source, &target)?;
+            // Convert into a scratch file first: the cover rewrite reads the
+            // whole EPUB, so it needs a finished KEPUB to work from.
+            let scratch = std::env::temp_dir().join(format!("billy-{}.epub", Uuid::new_v4()));
+            crate::kepub::convert_epub(&source, &scratch)?;
+            let outcome = write_book(&scratch, &target, cover);
+            let _ = fs::remove_file(&scratch);
+            let outcome = outcome?;
+            note_cover(&outcome, &mut warning);
             target
         } else {
             let target = target_dir.join(&base);
-            fs::copy(&source, &target)?;
+            let outcome = write_book(&source, &target, cover)?;
+            note_cover(&outcome, &mut warning);
             target
         };
-        Ok(target)
+
+        Ok(SendResult {
+            path: target.to_string_lossy().into_owned(),
+            warning,
+        })
     }
 
     /// Update title/author/year, moving the book's folder and file to match
@@ -745,5 +856,194 @@ mod tests {
         assert_eq!(sanitize_component("   "), "Untitled");
         let long = "x".repeat(300);
         assert_eq!(sanitize_component(&long).chars().count(), 100);
+    }
+
+    /// A minimal EPUB whose cover is a solid-colour PNG of `w`×`h`.
+    fn write_test_epub(path: &Path, w: u32, h: u32) {
+        use std::io::Write as _;
+        use zip::write::SimpleFileOptions;
+        use zip::{CompressionMethod, ZipWriter};
+
+        let file = fs::File::create(path).unwrap();
+        let mut writer = ZipWriter::new(file);
+        let options = SimpleFileOptions::default();
+
+        writer
+            .start_file(
+                "mimetype",
+                options.compression_method(CompressionMethod::Stored),
+            )
+            .unwrap();
+        writer.write_all(b"application/epub+zip").unwrap();
+        writer.start_file("META-INF/container.xml", options).unwrap();
+        writer
+            .write_all(
+                br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#,
+            )
+            .unwrap();
+        writer.start_file("OEBPS/content.opf", options).unwrap();
+        writer
+            .write_all(
+                br#"<package><metadata/><manifest>
+                     <item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>
+                   </manifest></package>"#,
+            )
+            .unwrap();
+
+        let image = image::RgbImage::from_pixel(w, h, image::Rgb([1, 2, 3]));
+        let mut png = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        writer.start_file("OEBPS/cover.png", options).unwrap();
+        writer.write_all(&png).unwrap();
+        writer.finish().unwrap();
+    }
+
+    fn cover_size(path: &Path) -> (u32, u32) {
+        use std::io::Read as _;
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        archive
+            .by_name("OEBPS/cover.png")
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        let image = image::load_from_memory(&bytes).unwrap();
+        (image.width(), image.height())
+    }
+
+    /// Build a one-book library on disk and return it with the book's id.
+    fn test_library(base: &Path) -> (Library, String) {
+        let root = base.join("library");
+        fs::create_dir_all(&root).unwrap();
+        let lib = Library::open(root.clone()).unwrap();
+
+        let rel = "Ada Lovelace/The Great Test (abc12345)/The Great Test - Ada Lovelace.epub";
+        let file = root.join(rel);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        write_test_epub(&file, 600, 900);
+
+        db::insert_book(
+            &lib.conn,
+            &db::NewBook {
+                id: "abc12345".into(),
+                title: "The Great Test".into(),
+                author: Some("Ada Lovelace".into()),
+                format: "epub".into(),
+                file_path: rel.into(),
+                cover_path: None,
+                year: None,
+                file_size: 1,
+            },
+        )
+        .unwrap();
+
+        (lib, "abc12345".to_string())
+    }
+
+    #[test]
+    fn send_resizes_cover_and_files_by_author() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-send-cover");
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("device");
+        fs::create_dir_all(&device).unwrap();
+        let (lib, id) = test_library(&base);
+
+        let result = lib
+            .send_to_device(
+                &id,
+                &device,
+                "xteink",
+                &SendOptions {
+                    kepub: false,
+                    author_folders: true,
+                    cover_width: Some(480),
+                    cover_height: Some(800),
+                    cover_fit: "fit".into(),
+                },
+            )
+            .unwrap();
+
+        assert!(result.warning.is_none(), "got: {:?}", result.warning);
+        let target = PathBuf::from(&result.path);
+        assert_eq!(
+            target,
+            device.join("Lovelace, Ada/The Great Test - Ada Lovelace.epub")
+        );
+        // 2:3 letterboxed into 3:5 → 480×720.
+        assert_eq!(cover_size(&target), (480, 720));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn send_without_cover_options_copies_untouched() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-send-plain");
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("device");
+        fs::create_dir_all(&device).unwrap();
+        let (lib, id) = test_library(&base);
+
+        let result = lib
+            .send_to_device(
+                &id,
+                &device,
+                "xteink",
+                &SendOptions {
+                    kepub: false,
+                    author_folders: false,
+                    cover_width: None,
+                    cover_height: None,
+                    cover_fit: "fit".into(),
+                },
+            )
+            .unwrap();
+
+        let target = PathBuf::from(&result.path);
+        assert_eq!(target, device.join("The Great Test - Ada Lovelace.epub"));
+        assert_eq!(cover_size(&target), (600, 900));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn kepub_is_ignored_for_non_kobo_devices() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-send-kepub");
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("device");
+        fs::create_dir_all(&device).unwrap();
+        let (lib, id) = test_library(&base);
+
+        let result = lib
+            .send_to_device(
+                &id,
+                &device,
+                "xteink",
+                &SendOptions {
+                    kepub: true,
+                    author_folders: false,
+                    cover_width: None,
+                    cover_height: None,
+                    cover_fit: "fit".into(),
+                },
+            )
+            .unwrap();
+
+        // No `.kepub.epub` suffix: the Xteink gets a plain EPUB.
+        assert!(result.path.ends_with("The Great Test - Ada Lovelace.epub"));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn warns_when_the_reader_cannot_open_the_format() {
+        assert!(format_warning("xteink", "pdf").is_some());
+        assert!(format_warning("xteink", "epub").is_none());
+        assert!(format_warning("kobo", "pdf").is_none());
+        assert!(format_warning("generic", "pdf").is_none());
     }
 }

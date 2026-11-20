@@ -51,12 +51,25 @@ export function BookContextMenu({
           <BookOpenIcon data-icon="inline-start" />
           {book.format === 'epub' ? 'Read...' : 'Open...'}
         </ContextMenuItem>
-        {devices.map((device) => (
-          <ContextMenuItem key={device.path} onClick={() => onSend(book, device)}>
-            <SendIcon data-icon="inline-start" />
-            Send to {device.label}
-          </ContextMenuItem>
-        ))}
+        {devices.map((device) => {
+          // The reader's own format list, so a send that can never appear on
+          // the shelf is flagged before it happens.
+          const opens = device.formats.includes(book.format)
+          return (
+            <ContextMenuItem
+              key={device.path}
+              onClick={() => onSend(book, device)}
+            >
+              <SendIcon data-icon="inline-start" />
+              Send to {device.label}
+              {!opens && (
+                <span className="ml-auto text-xs text-muted-foreground">
+                  won't open
+                </span>
+              )}
+            </ContextMenuItem>
+          )
+        })}
         {status !== 'completed' && (
           <ContextMenuItem onClick={() => onMarkComplete(book)}>
             <CircleCheckIcon data-icon="inline-start" />

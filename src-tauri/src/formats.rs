@@ -110,7 +110,7 @@ fn with_zip_entry<R>(
 }
 
 /// Parse META-INF/container.xml and return the OPF path.
-fn parse_container(container: &str) -> Option<String> {
+pub(crate) fn parse_container(container: &str) -> Option<String> {
     let mut reader = Reader::from_str(container);
     loop {
         match reader.read_event() {
@@ -277,6 +277,12 @@ fn parse_opf(opf: &str) -> OpfParsed {
     }
 }
 
+/// The manifest href of an EPUB's cover image, as written in its OPF.
+/// Callers resolve it against the OPF path with [`resolve_opf_path`].
+pub(crate) fn cover_href(opf: &str) -> Option<String> {
+    parse_opf(opf).cover_href
+}
+
 /// Pull a plausible publication year (1000-3000) out of a date-ish string
 /// such as "1999-11-30" or "0101-01-01T00:00:00+00:00".
 pub fn parse_year(raw: &str) -> Option<i64> {
@@ -305,7 +311,7 @@ fn local_name(name: &str) -> &str {
     }
 }
 
-fn resolve_opf_path(opf_path: &str, href: &str) -> String {
+pub(crate) fn resolve_opf_path(opf_path: &str, href: &str) -> String {
     if href.starts_with('/') {
         return href.trim_start_matches('/').to_string();
     }
@@ -335,7 +341,7 @@ fn normalize_zip_path(path: &str) -> String {
     parts.join("/")
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

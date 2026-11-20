@@ -7,6 +7,7 @@ import {
   SettingsIcon,
 } from 'lucide-react'
 
+import { DeviceSettingsSection } from '@/components/device-settings'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
@@ -18,6 +19,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import type { ReaderDevice } from '@/lib/api'
+import type { DeviceSettings } from '@/lib/device-settings'
 
 const THEME_OPTIONS = [
   { value: 'system', label: 'System' },
@@ -52,10 +55,9 @@ export function SettingsSheet({
   onSortModeChange,
   hideRead,
   onHideReadChange,
-  sendKepub,
-  onSendKepubChange,
-  sendAuthorFolders,
-  onSendAuthorFoldersChange,
+  devices,
+  deviceSettings,
+  onDeviceSettingsChange,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -70,10 +72,9 @@ export function SettingsSheet({
   onSortModeChange: (mode: 'author' | 'title' | 'recent' | 'year') => void
   hideRead: boolean
   onHideReadChange: (hide: boolean) => void
-  sendKepub: boolean
-  onSendKepubChange: (kepub: boolean) => void
-  sendAuthorFolders: boolean
-  onSendAuthorFoldersChange: (folders: boolean) => void
+  devices: ReaderDevice[]
+  deviceSettings: Record<string, Partial<DeviceSettings>>
+  onDeviceSettingsChange: (kind: string, next: DeviceSettings) => void
 }) {
   const { theme, setTheme } = useTheme()
 
@@ -215,41 +216,11 @@ export function SettingsSheet({
 
           <Separator />
 
-          <section className="flex flex-col gap-2">
-            <h2 className="text-xs font-medium text-muted-foreground">
-              Devices
-            </h2>
-            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm">
-              <span className="flex flex-col">
-                Convert to KEPUB for Kobos
-                <span className="text-xs font-normal text-muted-foreground">
-                  Enables reading stats and faster pages on the device
-                </span>
-              </span>
-              <Switch
-                checked={sendKepub}
-                onCheckedChange={(checked) => onSendKepubChange(checked)}
-              />
-            </label>
-            <div className="flex flex-col gap-2">
-              <span className="text-sm">Folder structure</span>
-              <ToggleGroup
-                variant="outline"
-                value={[sendAuthorFolders ? 'authors' : 'root']}
-                onValueChange={(value) => {
-                  const next = value[value.length - 1]
-                  if (next) {
-                    onSendAuthorFoldersChange(next === 'authors')
-                  }
-                }}
-              >
-                <ToggleGroupItem value="authors">
-                  Author folders
-                </ToggleGroupItem>
-                <ToggleGroupItem value="root">Volume root</ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-          </section>
+          <DeviceSettingsSection
+            devices={devices}
+            saved={deviceSettings}
+            onChange={onDeviceSettingsChange}
+          />
 
           <Separator />
 

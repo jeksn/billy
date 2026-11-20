@@ -51,6 +51,11 @@ import { usePersistentState } from '@/hooks/use-persistent-state'
 import { renderPdfCover } from '@/lib/pdf-cover'
 import { normalizeTitle, deviceTitlePortion } from '@/lib/matching'
 import {
+  sendOptionsFor,
+  settingsFor,
+  type DeviceSettings,
+} from '@/lib/device-settings'
+import {
   deleteBook,
   ejectDevice,
   getBooks,
@@ -170,10 +175,21 @@ export default function App() {
   }
 
   const handleSend = async (book: Book, device: ReaderDevice) => {
+    const settings = settingsFor(device.kind, deviceSettings)
     try {
-      await sendToDevice(book.id, device.path, sendKepub, sendAuthorFolders)
+      const result = await sendToDevice(
+        book.id,
+        device.path,
+        sendOptionsFor(settings, device),
+      )
       await refreshDeviceBooks(devices)
-      toast.success(`Sent "${book.title}" to ${device.label}`)
+      if (result.warning) {
+        toast.warning(`Sent "${book.title}" to ${device.label}`, {
+          description: result.warning,
+        })
+      } else {
+        toast.success(`Sent "${book.title}" to ${device.label}`)
+      }
     } catch (error) {
       toast.error(String(error))
     }
@@ -205,14 +221,11 @@ export default function App() {
     'billy.hideRead',
     false,
   )
-  const [sendKepub, setSendKepub] = usePersistentState<boolean>(
-    'billy.sendKepub',
-    true,
-  )
-  const [sendAuthorFolders, setSendAuthorFolders] = usePersistentState<boolean>(
-    'billy.sendAuthorFolders',
-    true,
-  )
+  // Per-device-family upload overrides. Empty by default: every reader starts
+  // from the profile its hardware reports (screen size, KEPUB support).
+  const [deviceSettings, setDeviceSettings] = usePersistentState<
+    Record<string, Partial<DeviceSettings>>
+  >('billy.deviceSettings', {})
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
   const [importing, setImporting] = useState<{
     current: number
@@ -596,6 +609,10 @@ export default function App() {
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>{device.name}</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+                    <SettingsIcon data-icon="inline-start" />
+                    Device settings...
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => void handleEject(device)}>
                     <EjectIcon data-icon="inline-start" />
                     Eject
@@ -761,10 +778,11 @@ export default function App() {
         onSortModeChange={setSortMode}
         hideRead={hideRead}
         onHideReadChange={setHideRead}
-        sendKepub={sendKepub}
-        onSendKepubChange={setSendKepub}
-        sendAuthorFolders={sendAuthorFolders}
-        onSendAuthorFoldersChange={setSendAuthorFolders}
+        devices={devices}
+        deviceSettings={deviceSettings}
+        onDeviceSettingsChange={(kind, next) =>
+          setDeviceSettings((current) => ({ ...current, [kind]: next }))
+        }
         onChooseLibrary={() => {
           setSettingsOpen(false)
           void chooseLibrary()

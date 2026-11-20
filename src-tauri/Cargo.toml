@@ -23,6 +23,7 @@ rusqlite = { version = "0.41.0", features = ["bundled"] }
 zip = "9.1.2"
 quick-xml = "0.42.0"
 lopdf = "0.46.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 
 [profile.release]
 strip = true

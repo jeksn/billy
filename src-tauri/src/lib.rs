@@ -1,5 +1,6 @@
 mod calibre;
 mod config;
+mod cover;
 mod db;
 mod devices;
 mod error;
@@ -335,15 +336,15 @@ async fn list_device_books(device_path: String) -> Result<Vec<String>, AppError>
     devices::list_book_names(&volume)
 }
 
-/// Copy a book file onto an e-reader volume.
+/// Copy a book file onto an e-reader volume, applying the device's upload
+/// options (KEPUB conversion, author folders, cover resizing).
 #[tauri::command]
 async fn send_to_device(
     app: AppHandle,
     book_id: String,
     device_path: String,
-    kepub: bool,
-    author_folder: bool,
-) -> Result<String, AppError> {
+    options: library::SendOptions,
+) -> Result<library::SendResult, AppError> {
     run_blocking(app, move |app| {
         let volume = PathBuf::from(&device_path);
         if !devices::is_mounted_volume(&volume) {
@@ -355,9 +356,7 @@ async fn send_to_device(
                 .into_iter()
                 .find(|d| d.path == device_path)
                 .ok_or_else(|| AppError::msg("device is no longer recognized"))?;
-            let target =
-                lib.send_to_device(&book_id, &volume, &device.kind, kepub, author_folder)?;
-            Ok(target.to_string_lossy().into_owned())
+            lib.send_to_device(&book_id, &volume, &device.kind, &options)
         })
     })
     .await

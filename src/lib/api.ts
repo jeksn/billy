@@ -1,6 +1,8 @@
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 
+import type { CoverFit } from '@/lib/device-settings'
+
 export interface Book {
   id: string
   title: string
@@ -104,25 +106,46 @@ export async function readBook(path: string): Promise<ArrayBuffer> {
 export interface ReaderDevice {
   name: string
   path: string
+  /** Device family: "kobo", "kindle", "xteink", or "generic". */
   kind: string
   label: string
+  /** Native screen size, used as the default cover size on upload. */
+  coverWidth: number | null
+  coverHeight: number | null
+  /** Whether KEPUB conversion applies to this family. */
+  kepub: boolean
+  /** Formats the reader can open. */
+  formats: string[]
 }
 
 export async function getDevices(): Promise<ReaderDevice[]> {
   return invoke<ReaderDevice[]>('get_devices')
 }
 
+export interface SendOptions {
+  kepub: boolean
+  authorFolders: boolean
+  /** Target cover size; null leaves the cover untouched. */
+  coverWidth: number | null
+  coverHeight: number | null
+  coverFit: CoverFit
+}
+
+export interface SendResult {
+  path: string
+  /** Something worth telling the user about this send, if anything. */
+  warning: string | null
+}
+
 export async function sendToDevice(
   bookId: string,
   devicePath: string,
-  kepub: boolean,
-  authorFolders: boolean,
-): Promise<string> {
-  return invoke<string>('send_to_device', {
+  options: SendOptions,
+): Promise<SendResult> {
+  return invoke<SendResult>('send_to_device', {
     bookId,
     devicePath,
-    kepub,
-    authorFolder: authorFolders,
+    options,
   })
 }
 

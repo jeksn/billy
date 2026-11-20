@@ -9,6 +9,26 @@ A lean ebook library manager for EPUB and PDF, built with Tauri v2, React, and T
 - Imports from an existing Calibre library using its `metadata.db` (books are copied, Calibre is never touched)
 - Search with author, format, and year filters (Cmd+K)
 - Book details sidebar with reveal-in-folder
+- Sends books to a connected e-reader, matching Calibre's conventions
+
+## Sending to a device
+
+Plug a reader in and it appears in the toolbar; books already on it are
+marked in the grid. Sending copies the file into a Calibre-style
+`Last, First/` author folder and applies the reader's own profile:
+
+| Family | Cover size | KEPUB | Opens |
+|--------|-----------|-------|-------|
+| Kobo | 1072 × 1448 | yes | EPUB, PDF |
+| Xteink X3/X4/X4 Pro | 480 × 800 | no | EPUB, TXT, XTC |
+| Kindle | 1236 × 1648 | no | EPUB, PDF, MOBI, AZW3 |
+| Other | untouched | no | EPUB, PDF |
+
+The cover image inside the EPUB is resized to the reader's screen on the way
+out, because e-ink readers draw the cover at its own pixel size — a 2:3
+publisher cover leaves bars on a 3:5 panel. Settings → Devices overrides the
+size, the fit (fill / stretch / fit), KEPUB conversion, and the folder layout
+per family.
 
 ## Development
 
