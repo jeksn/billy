@@ -264,14 +264,17 @@ impl Library {
             return Err(AppError::msg("book file is missing from the library"));
         }
 
-        let target_dir = if kind == "kindle" {
-            crate::devices::target_dir(volume, kind)
-        } else if options.author_folders {
+        // The device family decides where its shelf looks for books — the
+        // Xteink only reads `Books/`, Kindle only `documents/`, Kobo the
+        // volume root. Author folders, when enabled, live inside that.
+        let base_dir = crate::devices::target_dir(volume, kind);
+        fs::create_dir_all(&base_dir)?;
+        let target_dir = if options.author_folders {
             let author = row.author.as_deref().unwrap_or("Unknown Author");
-            let folder = crate::devices::author_folder_name(volume, author);
-            volume.join(sanitize_component(&folder))
+            let folder = crate::devices::author_folder_name(&base_dir, author);
+            base_dir.join(sanitize_component(&folder))
         } else {
-            volume.to_path_buf()
+            base_dir
         };
         fs::create_dir_all(&target_dir)?;
 
@@ -970,12 +973,75 @@ mod tests {
 
         assert!(result.warning.is_none(), "got: {:?}", result.warning);
         let target = PathBuf::from(&result.path);
+        // Author folders live inside the device's own book folder.
         assert_eq!(
             target,
-            device.join("Lovelace, Ada/The Great Test - Ada Lovelace.epub")
+            device.join("Books/Lovelace, Ada/The Great Test - Ada Lovelace.epub")
         );
         // 2:3 letterboxed into 3:5 → 480×720.
         assert_eq!(cover_size(&target), (480, 720));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn send_lands_flat_in_the_xteink_books_folder() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-send-flat");
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("device");
+        fs::create_dir_all(&device).unwrap();
+        let (lib, id) = test_library(&base);
+
+        let result = lib
+            .send_to_device(
+                &id,
+                &device,
+                "xteink",
+                &SendOptions {
+                    kepub: false,
+                    author_folders: false,
+                    cover_width: None,
+                    cover_height: None,
+                    cover_fit: "fit".into(),
+                },
+            )
+            .unwrap();
+
+        assert_eq!(
+            PathBuf::from(&result.path),
+            device.join("Books/The Great Test - Ada Lovelace.epub")
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn kobo_books_stay_at_the_volume_root() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-send-kobo");
+        let _ = fs::remove_dir_all(&base);
+        let device = base.join("device");
+        fs::create_dir_all(&device).unwrap();
+        let (lib, id) = test_library(&base);
+
+        let result = lib
+            .send_to_device(
+                &id,
+                &device,
+                "kobo",
+                &SendOptions {
+                    kepub: false,
+                    author_folders: true,
+                    cover_width: None,
+                    cover_height: None,
+                    cover_fit: "fit".into(),
+                },
+            )
+            .unwrap();
+
+        assert_eq!(
+            PathBuf::from(&result.path),
+            device.join("Lovelace, Ada/The Great Test - Ada Lovelace.epub")
+        );
 
         let _ = fs::remove_dir_all(&base);
     }
@@ -1004,7 +1070,7 @@ mod tests {
             .unwrap();
 
         let target = PathBuf::from(&result.path);
-        assert_eq!(target, device.join("The Great Test - Ada Lovelace.epub"));
+        assert_eq!(target, device.join("Books/The Great Test - Ada Lovelace.epub"));
         assert_eq!(cover_size(&target), (600, 900));
 
         let _ = fs::remove_dir_all(&base);

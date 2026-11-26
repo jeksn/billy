@@ -47,7 +47,8 @@ export const COVER_FIT_HINTS: Record<CoverFit, string> = {
 
 /**
  * Defaults per family. Kobo gets KEPUB (reading stats, faster pages) and
- * author folders; Xteink opens plain EPUB, so no conversion.
+ * author folders; Xteink opens plain EPUB and reads `Books/` flat, so no
+ * conversion and no per-author subfolders.
  */
 export function defaultSettings(kind: string): DeviceSettings {
   switch (kind) {
@@ -67,7 +68,9 @@ export function defaultSettings(kind: string): DeviceSettings {
         coverHeight: 800,
         coverFit: 'fit',
         kepub: false,
-        authorFolders: true,
+        // The Xteink shelf only lists files sitting directly in `Books/`, so
+        // author folders would hide the book instead of organising it.
+        authorFolders: false,
       }
     case 'kindle':
       return {
@@ -96,6 +99,34 @@ export function settingsFor(
   saved: Record<string, Partial<DeviceSettings>>,
 ): DeviceSettings {
   return { ...defaultSettings(kind), ...saved[kind] }
+}
+
+/**
+ * Only the fields that differ from the family defaults.
+ *
+ * Storing the diff (not the whole settings object) keeps the defaults live:
+ * a family whose default changes in a later version picks the change up
+ * instead of keeping a copy of the old value in localStorage.
+ */
+export function overridesFor(
+  kind: string,
+  settings: DeviceSettings,
+): Partial<DeviceSettings> {
+  const base = defaultSettings(kind)
+  const diff: Partial<DeviceSettings> = {}
+  if (settings.coverSize !== base.coverSize) diff.coverSize = settings.coverSize
+  if (settings.coverWidth !== base.coverWidth) {
+    diff.coverWidth = settings.coverWidth
+  }
+  if (settings.coverHeight !== base.coverHeight) {
+    diff.coverHeight = settings.coverHeight
+  }
+  if (settings.coverFit !== base.coverFit) diff.coverFit = settings.coverFit
+  if (settings.kepub !== base.kepub) diff.kepub = settings.kepub
+  if (settings.authorFolders !== base.authorFolders) {
+    diff.authorFolders = settings.authorFolders
+  }
+  return diff
 }
 
 /** The cover size a send should use, or null to leave the cover alone. */
@@ -132,4 +163,20 @@ export function sendOptionsFor(
 export function screenLabel(device: ReaderDevice): string | null {
   if (!device.coverWidth || !device.coverHeight) return null
   return `${device.coverWidth} × ${device.coverHeight}`
+}
+
+/** Where a family's books land by default, phrased for the settings sheet. */
+export function targetFolderHint(kind: string, authorFolders: boolean): string {
+  const base =
+    kind === 'kindle'
+      ? 'documents/'
+      : kind === 'xteink'
+        ? 'Books/'
+        : 'the volume root'
+  if (kind === 'xteink' && authorFolders) {
+    return `One folder per author inside ${base} — the Xteink shelf only lists files directly in ${base}, so this hides books from it.`
+  }
+  return authorFolders
+    ? `One folder per author inside ${base}.`
+    : `Files are copied straight into ${base}.`
 }

@@ -250,6 +250,15 @@ fn write_zip(
 mod tests {
     use super::*;
 
+    /// A scratch directory for fixtures. Created on demand: `target/` is not
+    /// guaranteed to exist, and a missing directory made these tests fail
+    /// with a bare ENOENT instead of testing the cover logic.
+    fn scratch_dir() -> std::path::PathBuf {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/cover-tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     /// Build a minimal EPUB whose cover is a solid-colour PNG of `w`×`h`.
     fn make_epub(path: &Path, w: u32, h: u32) {
         let file = File::create(path).unwrap();
@@ -311,7 +320,7 @@ mod tests {
 
     #[test]
     fn fit_letterboxes_inside_the_screen() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-fit-in.epub");
         let target = dir.join("test-cover-fit-out.epub");
         make_epub(&source, 600, 900);
@@ -336,7 +345,7 @@ mod tests {
 
     #[test]
     fn crop_fills_the_screen_exactly() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-crop-in.epub");
         let target = dir.join("test-cover-crop-out.epub");
         make_epub(&source, 600, 900);
@@ -359,7 +368,7 @@ mod tests {
 
     #[test]
     fn stretch_distorts_to_the_screen() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-stretch-in.epub");
         let target = dir.join("test-cover-stretch-out.epub");
         make_epub(&source, 600, 900);
@@ -382,7 +391,7 @@ mod tests {
 
     #[test]
     fn keeps_mimetype_first_and_stored() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-mime-in.epub");
         let target = dir.join("test-cover-mime-out.epub");
         make_epub(&source, 600, 900);
@@ -408,7 +417,8 @@ mod tests {
     }
 
     #[test]
-    fn reports_books_without_a_cover() {        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+    fn reports_books_without_a_cover() {
+        let dir = scratch_dir();
         let source = dir.join("test-cover-none-in.epub");
         let target = dir.join("test-cover-none-out.epub");
 
@@ -454,7 +464,7 @@ mod tests {
     /// resize that, so the raster image underneath is what gets rewritten.
     #[test]
     fn unwraps_svg_cover_wrappers() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-svg-in.epub");
         let target = dir.join("test-cover-svg-out.epub");
 
@@ -531,7 +541,7 @@ mod tests {
     /// as files in the rebuilt archive.
     #[test]
     fn drops_directory_entries() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let dir = scratch_dir();
         let source = dir.join("test-cover-dirs-in.epub");
         let target = dir.join("test-cover-dirs-out.epub");
         make_epub(&source, 600, 900);

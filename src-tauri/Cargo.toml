@@ -29,3 +29,6 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 strip = true
 lto = true
 codegen-units = 1
+
+[profile.dev.package."*"]
+debug = false

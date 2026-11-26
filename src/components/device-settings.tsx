@@ -13,6 +13,7 @@ import {
   defaultSettings,
   screenLabel,
   settingsFor,
+  targetFolderHint,
   type CoverFit,
   type CoverSizeMode,
   type DeviceSettings,
@@ -197,8 +198,17 @@ export function DeviceSettingsSection({
                       <ToggleGroupItem value="authors">
                         Author folders
                       </ToggleGroupItem>
-                      <ToggleGroupItem value="root">Volume root</ToggleGroupItem>
+                      <ToggleGroupItem value="flat">Flat</ToggleGroupItem>
                     </ToggleGroup>
+                    <span
+                      className={
+                        kind === 'xteink' && settings.authorFolders
+                          ? 'text-xs text-amber-600 dark:text-amber-500'
+                          : 'text-xs text-muted-foreground'
+                      }
+                    >
+                      {targetFolderHint(kind, settings.authorFolders)}
+                    </span>
                   </div>
                 </div>
               )}
@@ -220,5 +230,6 @@ function describeDefaults(kind: string): string {
     parts.push('cover untouched')
   }
   if (settings.kepub) parts.push('KEPUB')
+  parts.push(settings.authorFolders ? 'author folders' : 'flat')
   return parts.join(' · ')
 }

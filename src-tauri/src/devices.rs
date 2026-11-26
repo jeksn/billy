@@ -139,17 +139,17 @@ fn classify(path: &Path, name: &str) -> Option<&'static Profile> {
     None
 }
 
-/// Xteink cards carry either the stock "Licorice" firmware's folders
-/// ("Pushed Books", "Pushed Images", "Wallpapers") or CrossPoint's
-/// `.crosspoint` directory.
+/// Xteink cards carry the stock "Licorice" firmware's folders (`XTData`,
+/// `XTCache`, `XTApps`, `Books`) or CrossPoint's `.crosspoint` directory.
 fn is_xteink(path: &Path, lower_name: &str) -> bool {
     lower_name.contains("xteink")
         || lower_name.contains("x4 pro")
         || lower_name.contains("x4pro")
         || path.join(".crosspoint").is_dir()
         || path.join("Pushed Books").is_dir()
-        || path.join("Pushed Images").is_dir()
-        || path.join("Wallpapers").is_dir()
+        || path.join("XTData").is_dir()
+        || path.join("XTCache").is_dir()
+        || path.join("XTApps").is_dir()
 }
 
 /// Whether a volume holds at least one ebook file within `depth` levels.
@@ -224,10 +224,13 @@ fn is_external_writable(path: &Path) -> bool {
 }
 
 /// Where books go on a given device family. Kobo indexes epubs from the
-/// root of its storage; Kindle requires its documents folder.
+/// root of its storage; Kindle requires its documents folder; the Xteink
+/// shelf reads the flat `Books` folder and ignores files elsewhere on the
+/// card.
 pub fn target_dir(volume: &Path, kind: &str) -> PathBuf {
     match kind {
         "kindle" => volume.join("documents"),
+        "xteink" => volume.join("Books"),
         _ => volume.to_path_buf(),
     }
 }
@@ -331,9 +334,9 @@ mod tests {
         fs::create_dir_all(&plain).unwrap();
         assert!(!is_xteink(&plain, "sandisk"));
 
-        // Licorice's wallpaper folder is a marker too.
+        // Licorice's firmware folders are markers too.
         let licorice = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-licorice");
-        fs::create_dir_all(licorice.join("Wallpapers")).unwrap();
+        fs::create_dir_all(licorice.join("XTData")).unwrap();
         assert!(is_xteink(&licorice, "no name"));
 
         let _ = fs::remove_dir_all(&base);

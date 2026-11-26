@@ -51,6 +51,7 @@ import { usePersistentState } from '@/hooks/use-persistent-state'
 import { renderPdfCover } from '@/lib/pdf-cover'
 import { normalizeTitle, deviceTitlePortion } from '@/lib/matching'
 import {
+  overridesFor,
   sendOptionsFor,
   settingsFor,
   type DeviceSettings,
@@ -163,6 +164,17 @@ export default function App() {
       return deviceTitles.has(normalizeTitle(book.title))
     },
     [deviceBooks, deviceTitles],
+  )
+
+  // The on-device filter is meaningless once every reader is unplugged, so
+  // neutralise it during render rather than in an effect: no reader, no
+  // filtering, and the dialog never shows a choice that cannot do anything.
+  const activeFilters = useMemo(
+    () =>
+      devices.length > 0 || filters.device === 'all'
+        ? filters
+        : { ...filters, device: 'all' as const },
+    [filters, devices.length],
   )
 
   const handleEject = async (device: ReaderDevice) => {
@@ -421,7 +433,7 @@ export default function App() {
   )
 
   const filtered = useMemo(() => {
-    const q = filters.query.trim().toLowerCase()
+    const q = activeFilters.query.trim().toLowerCase()
     return sortedBooks.filter((book) => {
       if (
         q &&
@@ -431,39 +443,45 @@ export default function App() {
         return false
       }
       if (
-        filters.authors.length > 0 &&
-        !filters.authors.includes(book.author ?? '')
+        activeFilters.authors.length > 0 &&
+        !activeFilters.authors.includes(book.author ?? '')
       ) {
         return false
       }
       if (
-        filters.formats.length > 0 &&
-        !filters.formats.includes(book.format)
+        activeFilters.formats.length > 0 &&
+        !activeFilters.formats.includes(book.format)
       ) {
         return false
       }
       if (
-        filters.years.length > 0 &&
-        !(book.year !== null && filters.years.includes(String(book.year)))
+        activeFilters.years.length > 0 &&
+        !(
+          book.year !== null && activeFilters.years.includes(String(book.year))
+        )
       ) {
         return false
       }
       if (
         hideRead &&
-        filters.statuses.length === 0 &&
+        activeFilters.statuses.length === 0 &&
         statusOf(progressMap.get(book.id)) === 'completed'
       ) {
         return false
       }
       if (
-        filters.statuses.length > 0 &&
-        !filters.statuses.includes(statusOf(progressMap.get(book.id)))
+        activeFilters.statuses.length > 0 &&
+        !activeFilters.statuses.includes(statusOf(progressMap.get(book.id)))
       ) {
         return false
       }
+      if (activeFilters.device !== 'all') {
+        const onDevice = isOnDevice(book)
+        if (activeFilters.device === 'on' ? !onDevice : onDevice) return false
+      }
       return true
     })
-  }, [sortedBooks, filters, progressMap, hideRead])
+  }, [sortedBooks, activeFilters, progressMap, hideRead, isOnDevice])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -628,7 +646,7 @@ export default function App() {
             className="justify-start font-normal text-muted-foreground"
           >
             <SearchIcon data-icon="inline-start" />
-            {hasActiveFilters(filters) ? 'Filtered' : 'Search books...'}
+            {hasActiveFilters(activeFilters) ? 'Filtered' : 'Search books...'}
             <span className="ml-auto text-xs tracking-widest">
               {IS_MAC ? '⌘K' : 'Ctrl K'}
             </span>
@@ -665,7 +683,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 bg-muted/40 p-6">
-        {currentlyReading.length > 0 && !hasActiveFilters(filters) && (
+        {currentlyReading.length > 0 && !hasActiveFilters(activeFilters) && (
           <section className="mb-6 flex flex-col gap-3">
             <h2 className="text-sm font-medium">Continue reading</h2>
             <div className={cn('grid gap-4', GRID_SIZES[gridSize])}>
@@ -761,9 +779,11 @@ export default function App() {
         open={searchOpen}
         onOpenChange={setSearchOpen}
         books={books}
-        filters={filters}
+        filters={activeFilters}
         onFiltersChange={setFilters}
         resultCount={filtered.length}
+        devices={devices}
+        isOnDevice={isOnDevice}
       />
 
       <SettingsSheet
@@ -781,7 +801,10 @@ export default function App() {
         devices={devices}
         deviceSettings={deviceSettings}
         onDeviceSettingsChange={(kind, next) =>
-          setDeviceSettings((current) => ({ ...current, [kind]: next }))
+          setDeviceSettings((current) => ({
+            ...current,
+            [kind]: overridesFor(kind, next),
+          }))
         }
         onChooseLibrary={() => {
           setSettingsOpen(false)

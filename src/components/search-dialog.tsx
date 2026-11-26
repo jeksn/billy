@@ -17,7 +17,10 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@/components/ui/toggle-group'
-import type { Book } from '@/lib/api'
+import type { Book, ReaderDevice } from '@/lib/api'
+
+/** Whether a book is on the connected reader: any, on, or not on. */
+export type DevicePresence = 'all' | 'on' | 'off'
 
 export interface Filters {
   query: string
@@ -25,6 +28,7 @@ export interface Filters {
   formats: string[]
   years: string[]
   statuses: string[]
+  device: DevicePresence
 }
 
 export const EMPTY_FILTERS: Filters = {
@@ -33,6 +37,7 @@ export const EMPTY_FILTERS: Filters = {
   formats: [],
   years: [],
   statuses: [],
+  device: 'all',
 }
 
 export function hasActiveFilters(filters: Filters): boolean {
@@ -41,7 +46,8 @@ export function hasActiveFilters(filters: Filters): boolean {
     filters.authors.length > 0 ||
     filters.formats.length > 0 ||
     filters.years.length > 0 ||
-    filters.statuses.length > 0
+    filters.statuses.length > 0 ||
+    filters.device !== 'all'
   )
 }
 
@@ -69,6 +75,8 @@ export function SearchDialog({
   filters,
   onFiltersChange,
   resultCount,
+  devices,
+  isOnDevice,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -76,6 +84,8 @@ export function SearchDialog({
   filters: Filters
   onFiltersChange: (filters: Filters) => void
   resultCount: number
+  devices: ReaderDevice[]
+  isOnDevice: (book: Book) => boolean
 }) {
   const authors = [...facetCounts(books, (b) => b.author).entries()].sort(
     ([a], [b]) => a.localeCompare(b),
@@ -83,6 +93,10 @@ export function SearchDialog({
   const years = [...facetCounts(books, (b) =>
     b.year === null ? null : String(b.year),
   ).entries()].sort(([a], [b]) => Number(b) - Number(a))
+
+  const onDevice = books.filter(isOnDevice).length
+  // Name the reader when there is only one, otherwise stay generic.
+  const deviceName = devices.length === 1 ? devices[0].label : 'device'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -154,6 +168,40 @@ export function SearchDialog({
         </div>
 
         <Separator />
+
+        {devices.length > 0 && (
+          <>
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted-foreground">
+                Device
+              </span>
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                multiple
+                value={filters.device === 'all' ? [] : [filters.device]}
+                onValueChange={(next) => {
+                  // Single choice: the last pressed item wins, and pressing the
+                  // active one again clears the filter.
+                  const last = next[next.length - 1]
+                  onFiltersChange({
+                    ...filters,
+                    device: last === 'on' || last === 'off' ? last : 'all',
+                  })
+                }}
+              >
+                <ToggleGroupItem value="on">
+                  On {deviceName} ({onDevice})
+                </ToggleGroupItem>
+                <ToggleGroupItem value="off">
+                  Not on {deviceName} ({books.length - onDevice})
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+
+            <Separator />
+          </>
+        )}
 
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium text-muted-foreground">
