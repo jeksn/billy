@@ -188,6 +188,11 @@ export default function App() {
 
   const handleSend = async (book: Book, device: ReaderDevice) => {
     const settings = settingsFor(device.kind, deviceSettings)
+    // A send rewrites the cover and can convert to KEPUB, so it is slow enough
+    // to need feedback while it runs: one toast that turns into the result.
+    const toastId = toast.loading(
+      `Sending "${book.title}" to ${device.label}...`,
+    )
     try {
       const result = await sendToDevice(
         book.id,
@@ -195,15 +200,37 @@ export default function App() {
         sendOptionsFor(settings, device),
       )
       await refreshDeviceBooks(devices)
+      // Show where the file actually landed: the folder decides whether the
+      // reader's shelf lists the book at all.
+      const location = result.path.startsWith(device.path)
+        ? result.path.slice(device.path.length).replace(/^\//, '')
+        : result.path
+      const options = {
+        id: toastId,
+        description: result.warning
+          ? `${location} — ${result.warning}`
+          : location,
+        duration: 10000,
+        action: {
+          label: 'Show in Finder',
+          onClick: () => {
+            void revealItemInDir(result.path).catch((error) =>
+              toast.error(String(error)),
+            )
+          },
+        },
+      }
       if (result.warning) {
-        toast.warning(`Sent "${book.title}" to ${device.label}`, {
-          description: result.warning,
-        })
+        toast.warning(`Sent "${book.title}" to ${device.label}`, options)
       } else {
-        toast.success(`Sent "${book.title}" to ${device.label}`)
+        toast.success(`Sent "${book.title}" to ${device.label}`, options)
       }
     } catch (error) {
-      toast.error(String(error))
+      toast.error(`Could not send "${book.title}" to ${device.label}`, {
+        id: toastId,
+        description: String(error),
+        duration: 10000,
+      })
     }
   }
 

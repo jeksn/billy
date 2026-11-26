@@ -7,28 +7,52 @@ A lean ebook library manager for EPUB and PDF, built with Tauri v2, React, and T
 - Stores your books in `~/Billy Library` (Calibre-style layout: `Author/Title (id)/Title - Author.epub` + `cover.jpg`), self-contained and easy to back up
 - Imports files or whole folders, extracting title, author, publication year, and cover from EPUB metadata
 - Imports from an existing Calibre library using its `metadata.db` (books are copied, Calibre is never touched)
-- Search with author, format, and year filters (Cmd+K)
+- Search with author, format, year, and on-device filters (Cmd+K)
 - Book details sidebar with reveal-in-folder
 - Sends books to a connected e-reader, matching Calibre's conventions
 
 ## Sending to a device
 
 Plug a reader in and it appears in the toolbar; books already on it are
-marked in the grid. Sending copies the file into a Calibre-style
-`Last, First/` author folder and applies the reader's own profile:
+marked in the grid, and the device filter in the search dialog
+(`on`/`not on`) narrows the library down to what you still need to copy.
+Sending tells you where the file landed, with a reveal-in-folder action.
 
-| Family | Cover size | KEPUB | Opens |
-|--------|-----------|-------|-------|
-| Kobo | 1072 × 1448 | yes | EPUB, PDF |
-| Xteink X3/X4/X4 Pro | 480 × 800 | no | EPUB, TXT, XTC |
-| Kindle | 1236 × 1648 | no | EPUB, PDF, MOBI, AZW3 |
-| Other | untouched | no | EPUB, PDF |
+Each family decides *where* its shelf looks for books, and the cover is
+resized to the reader's own screen on the way out:
 
-The cover image inside the EPUB is resized to the reader's screen on the way
-out, because e-ink readers draw the cover at its own pixel size — a 2:3
-publisher cover leaves bars on a 3:5 panel. Settings → Devices overrides the
-size, the fit (fill / stretch / fit), KEPUB conversion, and the folder layout
-per family.
+| Family | Lands in | Cover | KEPUB | Opens |
+|--------|----------|-------|-------|-------|
+| Kobo | volume root | 1072 × 1448 | yes | EPUB, PDF |
+| Xteink X3/X4/X4 Pro | `Books/` | 480 × 800 | no | EPUB, TXT, XTC |
+| Kindle | `documents/` | 1236 × 1648 | no | EPUB, PDF, MOBI, AZW3 |
+| Other | volume root | untouched | no | EPUB, PDF |
+
+Covers are rewritten because e-ink readers draw the cover at its own pixel
+size — a 2:3 publisher cover leaves bars on a 3:5 panel. Author folders
+(`Last, First/`, like Calibre) can be turned on and nest inside the folder
+above.
+
+The Xteink shelf only lists files sitting **directly** in `Books/`, so it
+defaults to flat uploads there; turning author folders on for an Xteink
+hides those books from the device (billy warns about this in Settings →
+Devices). Settings also overrides the cover size and fit (fill / stretch /
+fit) and KEPUB conversion per family.
+
+## Tested devices
+
+billy's device support was verified against these two readers, both plugged
+in on macOS 26.3 (Tahoe, Apple silicon):
+
+| Device | Firmware | Tested on |
+|--------|----------|-----------|
+| Kobo Clara 2E | Kobo stock firmware | detection, listing the card's books, sending to the volume root |
+| Xteink X4 Pro | stock "Licorice" firmware | detection, listing the card's books, sending into `Books/` flat, 480 × 800 cover rewrite |
+
+Every other family (Kindle, other Kobo and Xteink models, generic readers)
+and every other OS (Windows, Linux) runs off the same profile data but has
+**not** been tested — treat those paths as best-effort, and open an issue
+with the device, firmware, and OS if something misbehaves.
 
 ## Development
 
