@@ -99,8 +99,23 @@ export async function openBook(path: string): Promise<void> {
   await invoke('open_book', { path })
 }
 
+/**
+ * Read a book file as raw bytes.
+ *
+ * The backend streams the file over a channel instead of returning it from the
+ * command: on macOS a command that returns raw bytes is evaluated into the
+ * webview as a JSON array of numbers, so the reader would get `[80, 75, …]`
+ * rather than an `ArrayBuffer` and reject every book as an unsupported file
+ * type. A channel delivers real `ArrayBuffer`s on every platform.
+ */
 export async function readBook(path: string): Promise<ArrayBuffer> {
-  return invoke<ArrayBuffer>('read_book', { path })
+  const channel = new Channel<ArrayBuffer>()
+  const chunks: ArrayBuffer[] = []
+  channel.onmessage = (chunk) => {
+    chunks.push(chunk)
+  }
+  await invoke('read_book', { path, onData: channel })
+  return new Blob(chunks).arrayBuffer()
 }
 
 export interface ReaderDevice {

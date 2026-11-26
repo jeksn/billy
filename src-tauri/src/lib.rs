@@ -254,11 +254,19 @@ async fn open_book(app: AppHandle, path: String) -> Result<(), AppError> {
 
 /// Read a book file inside the library as raw bytes for the frontend reader.
 /// The path is canonicalized and checked against the library root.
+///
+/// The bytes are streamed over a channel rather than returned from the
+/// command: on macOS and iOS a `Response` return value is evaluated into the
+/// webview as a JSON array of numbers, so the frontend receives `[80, 75, …]`
+/// instead of an `ArrayBuffer`. That corrupts the file (a `new File([bytes])`
+/// stringifies it, which is why foliate reported "File type not supported")
+/// and costs several times the book's size in memory.
 #[tauri::command]
 async fn read_book(
     app: AppHandle,
     path: String,
-) -> Result<tauri::ipc::Response, AppError> {
+    on_data: Channel<tauri::ipc::Response>,
+) -> Result<(), AppError> {
     run_blocking(app, move |app| {
         let state = app.state::<SharedState>();
         state.with_library(|lib| {
@@ -270,7 +278,12 @@ async fn read_book(
                 return Err(AppError::msg("path is outside the library"));
             }
             let bytes = std::fs::read(&file)?;
-            Ok(tauri::ipc::Response::new(bytes))
+            on_data
+                .send(tauri::ipc::Response::new(bytes))
+                .map_err(|e| {
+                    AppError::msg(format!("could not send the book to the reader: {e}"))
+                })?;
+            Ok(())
         })
     })
     .await
