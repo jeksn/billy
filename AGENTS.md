@@ -25,11 +25,11 @@ Orientation for any coding agent working in this repo.
 ## Before saying a change is done
 
 ```bash
-npx tsc -b && npx oxlint src && npm run build
+pnpm exec tsc -b && pnpm exec oxlint src && pnpm build
 cd src-tauri && cargo check && cargo test
 ```
 
-For anything touching the reader or the library, also run `npm run tauri dev`
+For anything touching the reader or the library, also run `pnpm tauri dev`
 and open a real book — a passing build has never been enough here.
 
 ## Commits

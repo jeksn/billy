@@ -4,13 +4,14 @@ Where the project stands right now: what is verified, what is wired up but
 unproven, and what is known to be broken. Update this file when that changes —
 it is the first thing a new agent (or future you) should read.
 
-Last updated: after PDFs gained an in-app viewer and the reader moved off
-the IPC channel onto the asset protocol (see `docs/ROADMAP.md` for the
-shipped list and `docs/ARCHITECTURE.md` for why).
+Last updated: after PDFs gained an in-app viewer, the reader moved off
+the IPC channel onto the asset protocol, and the project moved from npm
+to pnpm (see `docs/ROADMAP.md` for the shipped list and
+`docs/ARCHITECTURE.md` for why).
 
 ## Verified working (end to end, on this machine)
 
-Checked by running `npm run tauri dev` against the real library at
+Checked by running `pnpm tauri dev` against the real library at
 `~/Billy Library` (103 books):
 
 - The library opens: `get_books` returns the whole catalogue and a book can be
@@ -42,9 +43,9 @@ Checked by running `npm run tauri dev` against the real library at
 Static checks that must stay green:
 
 ```bash
-npx tsc -b            # types
-npx oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
-npm run build         # vite production build
+pnpm exec tsc -b            # types
+pnpm exec oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
+pnpm build                  # vite production build
 cd src-tauri && cargo check && cargo test   # 25 Rust tests
 ```
 
@@ -76,11 +77,11 @@ strings -a /Applications/billy.app/Contents/MacOS/billy | grep -c read_book     
 strings -a /Applications/billy.app/Contents/MacOS/billy | grep -o "connect-src[^;]*;"
 ```
 
-`npm run tauri dev` never runs the installed app, so a fix can look broken if
+`pnpm tauri dev` never runs the installed app, so a fix can look broken if
 the .app was launched instead. Rebuild and reinstall after reader changes:
 
 ```bash
-npm run tauri build && ditto src-tauri/target/release/bundle/macos/billy.app /Applications/billy.app
+pnpm tauri build && ditto src-tauri/target/release/bundle/macos/billy.app /Applications/billy.app
 ```
 
 ## Data incident to be aware of

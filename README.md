@@ -59,14 +59,14 @@ with the device, firmware, and OS if something misbehaves.
 ## Development
 
 ```bash
-npm install
-npm run tauri dev
+pnpm install
+pnpm tauri dev
 ```
 
 Build a release binary:
 
 ```bash
-npm run tauri build
+pnpm tauri build
 ```
 
 Rust tests:
