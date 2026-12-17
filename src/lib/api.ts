@@ -100,22 +100,31 @@ export async function openBook(path: string): Promise<void> {
 }
 
 /**
- * Read a book file as raw bytes.
+ * A book file as a `File`, fetched over the asset protocol.
  *
- * The backend streams the file over a channel instead of returning it from the
- * command: on macOS a command that returns raw bytes is evaluated into the
- * webview as a JSON array of numbers, so the reader would get `[80, 75, …]`
- * rather than an `ArrayBuffer` and reject every book as an unsupported file
- * type. A channel delivers real `ArrayBuffer`s on every platform.
+ * The file is not sent over the IPC bridge: a command that returns raw bytes is
+ * evaluated into the webview as a JSON array of numbers on macOS, and a
+ * `Channel` delivers its chunks after the command itself has already resolved,
+ * so the reader was handed an empty file ("File not found"). The asset protocol
+ * reads the file straight from disk — the library directory is already in its
+ * scope for cover images — with no size limit and no ordering race.
+ *
+ * The result must be a `File` and not a `Blob`: foliate picks the book type
+ * from the file name and MIME type, and dereferences `name` unconditionally.
  */
-export async function readBook(path: string): Promise<ArrayBuffer> {
-  const channel = new Channel<ArrayBuffer>()
-  const chunks: ArrayBuffer[] = []
-  channel.onmessage = (chunk) => {
-    chunks.push(chunk)
+export async function readBookFile(path: string): Promise<File> {
+  const response = await fetch(convertFileSrc(path))
+  if (!response.ok) {
+    throw new Error(`could not read the book (${response.status})`)
   }
-  await invoke('read_book', { path, onData: channel })
-  return new Blob(chunks).arrayBuffer()
+  const name = path.split(/[\\/]/).pop() ?? 'book'
+  const type = response.headers.get('content-type') ?? ''
+  return new File([await response.blob()], name, { type })
+}
+
+/** Read a book file as raw bytes. */
+export async function readBook(path: string): Promise<ArrayBuffer> {
+  return await (await readBookFile(path)).arrayBuffer()
 }
 
 export interface ReaderDevice {

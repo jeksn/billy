@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from 'cn'
 import { usePersistentState } from '@/hooks/use-persistent-state'
 import { saveProgress } from '@/lib/progress'
-import { readBook, type Book } from '@/lib/api'
+import { readBookFile, type Book } from '@/lib/api'
 
 interface TocItem {
   label: string
@@ -154,11 +154,8 @@ export function ReaderView({
 
     const open = async () => {
       try {
-        const bytes = await readBook(book.path)
+        const file = await readBookFile(book.path)
         if (cancelled) return
-        const file = new File([bytes], 'book.epub', {
-          type: 'application/epub+zip',
-        })
         await view.open(file)
         if (cancelled) {
           view.remove()
