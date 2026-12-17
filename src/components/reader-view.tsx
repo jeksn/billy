@@ -65,7 +65,20 @@ const THEME_CSS: Record<ReaderTheme, string> = {
 }
 
 function contentCss(fontSize: number, theme: ReaderTheme) {
-  return `html { font-size: ${fontSize}%; ${THEME_CSS[theme]} }`
+  // Publisher stylesheets often set absolute keyword sizes on the text
+  // elements themselves (p.indent { font-size: small }), which WebKit
+  // computes against the default size rather than the root's — so scaling
+  // only html/body left the Aa buttons appearing dead (verified: html
+  // computed to 32px at 200% while the text never changed). Impose a
+  // relative scale on the common text elements instead; sup/sub are left
+  // alone so footnotes keep the book's sizing.
+  return `html { font-size: ${fontSize}% !important; ${THEME_CSS[theme]} }
+body, p, li, dd, dt, blockquote, td, th, caption, div, section, article { font-size: 1em !important; }
+h1 { font-size: 1.6em !important; }
+h2 { font-size: 1.4em !important; }
+h3 { font-size: 1.2em !important; }
+h4 { font-size: 1.1em !important; }
+h5, h6 { font-size: 1em !important; }`
 }
 
 
@@ -114,10 +127,16 @@ export function ReaderView({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [toc, setToc] = useState<TocItem[]>([])
   const [tocOpen, setTocOpen] = useState(false)
-  const [fontSize, setFontSize] = usePersistentState<number>(
+  const [storedFontSize, setFontSize] = usePersistentState<number>(
     'billy.reader.fontSize',
     100,
   )
+  // Guard against stale or corrupt localStorage values (a non-number here
+  // would produce invalid CSS and silently kill the whole style rule).
+  const fontSize =
+    typeof storedFontSize === 'number' && Number.isFinite(storedFontSize)
+      ? storedFontSize
+      : 100
   const [flow, setFlow] = usePersistentState<ReaderFlow>(
     'billy.reader.flow',
     'paginated',
@@ -254,6 +273,9 @@ export function ReaderView({
             <MinusIcon />
             <span className="sr-only">Decrease font size</span>
           </Button>
+          <span className="min-w-10 text-center text-xs text-muted-foreground tabular-nums">
+            {fontSize}%
+          </span>
           <Button
             variant="ghost"
             size="icon-sm"
