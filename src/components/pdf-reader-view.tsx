@@ -11,6 +11,11 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 
 import { Button } from '@/components/ui/button'
 import { cn } from 'cn'
+import {
+  PageNumberModeButton,
+  PageNumberOverlay,
+} from '@/components/reader-page-numbers'
+import { usePageNumberMode } from '@/hooks/use-page-number-mode'
 import { usePersistentState } from '@/hooks/use-persistent-state'
 import { readBookFile, type Book } from '@/lib/api'
 import { getPdfDocument } from '@/lib/pdf'
@@ -160,6 +165,7 @@ export function PdfReaderView({
     () => pageFromCfi(resumeCfi) ?? 1,
   )
   const [zoom, setZoom] = usePersistentState<number>('billy.reader.pdfZoom', 1)
+  const [pageNumberMode, setPageNumberMode] = usePageNumberMode()
   const initialPage = pageFromCfi(resumeCfi)
 
   useEffect(() => {
@@ -421,6 +427,13 @@ export function PdfReaderView({
             <PlusIcon />
             <span className="sr-only">Zoom in</span>
           </Button>
+
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+
+          <PageNumberModeButton
+            mode={pageNumberMode}
+            onChange={setPageNumberMode}
+          />
         </div>
       </header>
 
@@ -434,6 +447,15 @@ export function PdfReaderView({
           Could not open this PDF.
         </div>
       )}
+
+      <PageNumberOverlay
+        mode={pageNumberMode}
+        text={
+          status === 'ready' && numPages > 0
+            ? `Page ${currentPage} of ${numPages}`
+            : null
+        }
+      />
     </div>
   )
 }

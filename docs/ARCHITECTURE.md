@@ -11,7 +11,8 @@ backend with SQLite (rusqlite, bundled). No server, no network calls.
 ```
 src/                     React frontend
   App.tsx                shell: library state, grid/list, drag-drop import
-  components/            reader-view (EPUB), pdf-reader-view, book cards/sheets,
+  components/            reader-view (EPUB), pdf-reader-view,
+                         reader-page-numbers (position pill), book cards/sheets,
                          search, settings, devices
   lib/                   api.ts (all invoke wrappers), progress, device-settings,
                          matching, pdf (pdf.js setup), pdf-cover
@@ -97,6 +98,28 @@ EPUB:
   persist in localStorage under `billy.reader.*`.
 - Position comes back from the `relocate` event (`cfi` + `fraction`) and is
   saved through `save_progress`; `resumeCfi` is passed back in on open.
+- Page numbers: the `relocate` detail carries `pageItem` (the book's
+  publisher page list), `fraction` (book-wide) and `section` (current section
+  index). The bottom pill shows the publisher's `Page <label>` when the book
+  has a page list; otherwise pages are estimated Kindle-style from the book's
+  text length and the current section's characters per page (smoothed across
+  sections so the estimate does not jump every chapter) — reflowable EPUBs
+  have no fixed pages, and the estimate shifts with font and window size like
+  on those readers. Scrolled mode has no pages and shows a percentage.
+  Display mode (off / on hover near the bottom edge / always) persists under
+  `billy.reader.pageNumbers`, shared with the PDF reader; the toolbar button
+  opens a dropdown with a checkmark on the active mode. Code lives in
+  `src/hooks/use-page-number-mode.ts` and
+  `src/components/reader-page-numbers.tsx`.
+- Font size is injected as `html { font-size: X% !important }` plus a
+  relative scale on the text elements (`p, li, div, … { font-size: 1em
+  !important }`, headings in em). Load-bearing gotcha, verified with a
+  computed-style probe: publisher stylesheets often set absolute keyword
+  sizes on the text elements themselves (`p.indent { font-size: small }`),
+  and WebKit computes those against the default size rather than the
+  root's — so scaling only html/body left the Aa buttons appearing dead
+  (html computed to 32px at 200% while the text never changed). sup/sub are
+  deliberately left alone so footnotes keep the book's sizing.
 
 PDF (`src/components/pdf-reader-view.tsx`):
 
@@ -110,6 +133,9 @@ PDF (`src/components/pdf-reader-view.tsx`):
 - Position is stored as `page:<n>` in `progress.cfi`, with
   `percent = page / numPages * 100`, so cards and the continue-reading row work
   the same as for EPUB.
+- The same bottom position pill as the EPUB reader shows `Page <n> of <total>`
+  (real page numbers here); the header keeps its own `n / total` readout
+  between the prev/next buttons.
 
 ## Device layer (`src-tauri/src/devices.rs`)
 

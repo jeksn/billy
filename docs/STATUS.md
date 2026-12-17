@@ -5,8 +5,9 @@ unproven, and what is known to be broken. Update this file when that changes —
 it is the first thing a new agent (or future you) should read.
 
 Last updated: after PDFs gained an in-app viewer, the reader moved off
-the IPC channel onto the asset protocol, and the project moved from npm
-to pnpm (see `docs/ROADMAP.md` for the shipped list and
+the IPC channel onto the asset protocol, the project moved from npm to
+pnpm, and the readers gained page numbers plus a working font-size
+control (see `docs/ROADMAP.md` for the shipped list and
 `docs/ARCHITECTURE.md` for why).
 
 ## Verified working (end to end, on this machine)
@@ -37,6 +38,18 @@ Checked by running `pnpm tauri dev` against the real library at
   (the origin a bundled build uses, not the Vite dev server) and again through
   the built `/Applications/billy.app`: opening "A Christmas Carol" rendered the
   book and wrote a CFI progress row.
+- **Page numbers in both readers.** Verified in `pnpm tauri dev` against a
+  scratch library (The Dispossessed EPUB, Let's Go PDF): bottom-center pill
+  with off / on hover at the bottom edge / always, chosen from a toolbar
+  dropdown with a checkmark on the active mode. EPUB shows the publisher
+  page list when present, else Kindle-style estimated pages (smoothed
+  characters-per-page); scrolled mode shows a percentage. PDF shows
+  `Page N of M`.
+- **EPUB font-size buttons work.** Verified on The Dispossessed, whose
+  publisher CSS sets absolute keyword sizes on the paragraphs themselves —
+  the case that originally made the buttons look dead (see the font-size
+  note in `docs/ARCHITECTURE.md`). The toolbar also shows the current size
+  as a percentage now.
 - PDF bytes are readable by the frontend (`readBook()` returned 19 116 467
   bytes for a 19 MB PDF), which is what the PDF cover renderer needs.
 

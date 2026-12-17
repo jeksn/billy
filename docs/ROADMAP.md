@@ -49,6 +49,10 @@ non-obvious rules.
       without covers)
 - [x] Reader polish: scrolled mode toggle, reading theme (default/paper/dark
       with matching chrome)
+- [x] Page numbers in both readers: bottom-center pill with off / on hover at
+      the bottom edge / always, chosen from a reader-toolbar dropdown (EPUB
+      shows the publisher page list when present, else Kindle-style estimated
+      pages; scrolled mode shows a percentage)
 - [ ] Reader polish left: bookmarks, search within book
 
 ### PDF reader

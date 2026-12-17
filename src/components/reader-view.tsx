@@ -16,6 +16,11 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { cn } from 'cn'
+import {
+  PageNumberModeButton,
+  PageNumberOverlay,
+} from '@/components/reader-page-numbers'
+import { usePageNumberMode } from '@/hooks/use-page-number-mode'
 import { usePersistentState } from '@/hooks/use-persistent-state'
 import { saveProgress } from '@/lib/progress'
 import { readBookFile, type Book } from '@/lib/api'
@@ -29,10 +34,16 @@ interface TocItem {
 interface RelocateDetail {
   fraction?: number
   cfi?: string
+  /** Publisher page number, when the EPUB carries a page list. */
+  pageItem?: { label?: string } | null
+  /** Current section index, for measuring characters per page. */
+  section?: { current: number; total: number }
 }
 
 interface FoliateRenderer extends HTMLElement {
   setStyles?: (css: string) => void
+  /** Pages in the current section, including the two margin pages. */
+  readonly pages?: number
 }
 
 interface FoliateView extends HTMLElement {
@@ -43,7 +54,7 @@ interface FoliateView extends HTMLElement {
   goLeft(): Promise<void>
   goRight(): Promise<void>
   renderer: FoliateRenderer
-  book: { toc?: TocItem[] }
+  book: { toc?: TocItem[]; sections?: { size?: number }[] }
 }
 
 const IS_MAC = /Mac/i.test(navigator.userAgent)
@@ -79,6 +90,49 @@ h2 { font-size: 1.4em !important; }
 h3 { font-size: 1.2em !important; }
 h4 { font-size: 1.1em !important; }
 h5, h6 { font-size: 1em !important; }`
+}
+
+/**
+ * Position text for the bottom pill. Publisher page numbers win when the
+ * book carries a page list. Otherwise pages are estimated Kindle-style from
+ * the book's text length and the current section's characters per page —
+ * reflowable EPUBs have no fixed pages, and the estimate shifts with font
+ * and window size just like on those readers. Scrolled mode has no pages,
+ * so it shows a percentage instead.
+ *
+ * `charsPerPage` smooths the per-section measurement across relocations so
+ * the estimate does not jump every chapter; it resets when the book opens.
+ */
+function formatPositionLabel(
+  view: FoliateView,
+  detail: RelocateDetail,
+  charsPerPage: { current: number },
+): string | null {
+  if (detail.pageItem?.label) return `Page ${detail.pageItem.label}`
+  const fraction = detail.fraction
+  if (fraction === undefined) return null
+  if (view.renderer?.getAttribute('flow') === 'scrolled') {
+    return `${Math.round(fraction * 100)}%`
+  }
+  const sections = view.book.sections ?? []
+  const totalChars = sections.reduce((sum, s) => sum + (s?.size ?? 0), 0)
+  const sectionChars = sections[detail.section?.current ?? 0]?.size ?? 0
+  const textPages = Math.max(1, (view.renderer?.pages ?? 0) - 2)
+  if (sectionChars > 0) {
+    const measured = sectionChars / textPages
+    charsPerPage.current =
+      charsPerPage.current > 0
+        ? charsPerPage.current * 0.7 + measured * 0.3
+        : measured
+  }
+  const perPage = charsPerPage.current
+  if (totalChars <= 0 || perPage <= 0) return null
+  const totalPages = Math.max(1, Math.round(totalChars / perPage))
+  const currentPage = Math.min(
+    totalPages,
+    Math.max(1, Math.floor((fraction * totalChars) / perPage) + 1),
+  )
+  return `Page ${currentPage} of ${totalPages}`
 }
 
 
@@ -127,6 +181,8 @@ export function ReaderView({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [toc, setToc] = useState<TocItem[]>([])
   const [tocOpen, setTocOpen] = useState(false)
+  const [positionLabel, setPositionLabel] = useState<string | null>(null)
+  const [pageNumberMode, setPageNumberMode] = usePageNumberMode()
   const [storedFontSize, setFontSize] = usePersistentState<number>(
     'billy.reader.fontSize',
     100,
@@ -156,6 +212,9 @@ export function ReaderView({
     view.style.display = 'block'
     view.style.height = '100%'
     viewRef.current = view
+    // Smoothed characters-per-page estimate for the page-number pill,
+    // recalibrated from each section as it is read.
+    const charsPerPage = { current: 0 }
 
     view.addEventListener('relocate', (event) => {
       const detail = (event as CustomEvent<RelocateDetail>).detail
@@ -167,6 +226,7 @@ export function ReaderView({
           Date.now(),
         )
       }
+      setPositionLabel(formatPositionLabel(view, detail, charsPerPage))
     })
 
     container.appendChild(view)
@@ -313,6 +373,10 @@ export function ReaderView({
               Reading theme: {THEME_LABEL[theme]}
             </span>
           </Button>
+          <PageNumberModeButton
+            mode={pageNumberMode}
+            onChange={setPageNumberMode}
+          />
           <Button
             variant="ghost"
             size="icon-sm"
@@ -372,6 +436,8 @@ export function ReaderView({
           </button>
         </>
       )}
+
+      <PageNumberOverlay mode={pageNumberMode} text={positionLabel} />
     </div>
   )
 }

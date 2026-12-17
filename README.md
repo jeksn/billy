@@ -9,7 +9,7 @@ A lean ebook library manager for EPUB and PDF, built with Tauri v2, React, and T
 - Imports from an existing Calibre library using its `metadata.db` (books are copied, Calibre is never touched)
 - Search with author, format, year, and on-device filters (Cmd+K)
 - In-app readers for EPUB (foliate-js) and PDF (pdf.js), with reading position
-  saved to the library database
+  saved to the library database and page numbers shown on hover or always
 - Book details sidebar with reveal-in-folder
 - Sends books to a connected e-reader, matching Calibre's conventions
 
