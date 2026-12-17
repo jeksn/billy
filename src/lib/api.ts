@@ -127,6 +127,30 @@ export async function readBook(path: string): Promise<ArrayBuffer> {
   return await (await readBookFile(path)).arrayBuffer()
 }
 
+export interface Bookmark {
+  bookId: string
+  /** EPUB CFI, or `page:<n>` for PDFs. */
+  cfi: string
+  label: string
+  createdAt: number
+}
+
+export async function getBookmarks(bookId: string): Promise<Bookmark[]> {
+  return await invoke<Bookmark[]>('get_bookmarks', { bookId })
+}
+
+export async function saveBookmark(
+  bookId: string,
+  cfi: string,
+  label: string,
+): Promise<void> {
+  await invoke('save_bookmark', { bookId, cfi, label, createdAt: Date.now() })
+}
+
+export async function deleteBookmark(bookId: string, cfi: string): Promise<void> {
+  await invoke('delete_bookmark', { bookId, cfi })
+}
+
 export interface ReaderDevice {
   name: string
   path: string

@@ -12,14 +12,16 @@ backend with SQLite (rusqlite, bundled). No server, no network calls.
 src/                     React frontend
   App.tsx                shell: library state, grid/list, drag-drop import
   components/            reader-view (EPUB), pdf-reader-view,
-                         reader-page-numbers (position pill), book cards/sheets,
+                         reader-page-numbers (position pill),
+                         reader-bookmarks (bookmark panel), book cards/sheets,
                          search, settings, devices
-  lib/                   api.ts (all invoke wrappers), progress, device-settings,
-                         matching, pdf (pdf.js setup), pdf-cover
+  lib/                   api.ts (all invoke wrappers), progress,
+                         foliate-search-highlight, device-settings, pdf
+                         (pdf.js setup), pdf-cover
 src-tauri/src/
   lib.rs                 Tauri builder, shared state, all #[tauri::command]s
   library.rs             Library struct: import, layout, delete, metadata, send
-  db.rs                  schema + queries (books, progress)
+  db.rs                  schema + queries (books, progress, bookmarks)
   formats.rs             EPUB/PDF metadata + cover extraction
   cover.rs               cover resize (per device profile), format sniffing
   kepub.rs               Kobo KEPUB conversion
@@ -40,6 +42,9 @@ src-tauri/src/
     library root.
   - `progress(book_id TEXT PK, cfi, percent, at)` — `at` is unix ms. Status is
     derived: no row or `percent <= 0` → unread, `>= 100` → completed.
+  - `bookmarks(book_id, cfi, label, created_at, PRIMARY KEY(book_id, cfi))` —
+    `cfi` is an EPUB CFI or `page:<n>` for PDFs. `Library::delete_book` removes
+    a book's bookmarks with its row.
 - `Library::open()` runs `migrate_legacy_layout()` on every start, moving books
   from the old flat `books/` + `covers/` layout.
 
@@ -49,7 +54,8 @@ Frontend never touches the filesystem directly; everything goes through
 commands in `lib.rs` (`get_app_state`, `set_library`, `get_books`,
 `import_files`, `import_folder`, `import_from_calibre`, `delete_book`,
 `update_book_metadata`, `open_book`, `get_progress`, `save_progress`,
-`clear_progress`, `save_cover`, `get_devices`, `send_to_device`,
+`clear_progress`, `get_bookmarks`, `save_bookmark`, `delete_bookmark`,
+`save_cover`, `get_devices`, `send_to_device`,
 `list_device_books`, `eject_device`). All wrappers live in `src/lib/api.ts` —
 add new commands there too, never inline `invoke` in components.
 
@@ -120,6 +126,32 @@ EPUB:
   root's — so scaling only html/body left the Aa buttons appearing dead
   (html computed to 32px at 200% while the text never changed). sup/sub are
   deliberately left alone so footnotes keep the book's sizing.
+- Search uses `view.search({ query })` from foliate; it yields `progress`,
+  chapter groups (`{ label, subitems }`) and `'done'` while scanning sections
+  lazily. Results appear in the left panel and clicking one calls `goTo(cfi)`.
+  A click that lands while the scan is still running waits for the search task
+  first — navigating mid-search otherwise loses the navigation and the first
+  click appears dead.
+- Match highlights: foliate draws search annotations as red outline boxes in
+  a closed shadow root, so `ReaderView` overrides `view.addAnnotation` for
+  `foliate-search:` values and passes `drawMatchHighlight`
+  (`src/lib/foliate-search-highlight.ts`) to the overlayer's `add()`. The
+  override must `await Promise.resolve()` before reading
+  `renderer.getContents()`: on section load foliate dispatches
+  `create-overlayer` before assigning the new renderer view, so a synchronous
+  lookup finds the old section and silently drops the highlight (matches only
+  show after navigating, never on the first load). Non-search annotations
+  fall through to foliate's original method.
+- Closing/leaving the search panel increments a run id, cancels the in-flight
+  scan, calls `view.clearSearch()`, and waits for any previous search task
+  before starting a new one — two concurrent `view.search()` calls on one
+  view fight over the same annotation map.
+- Bookmarks: `useBookmarks` loads/saves through `get_bookmarks`,
+  `save_bookmark`, `delete_bookmark` (`src/hooks/use-bookmarks.ts`). The
+  current location comes from `relocate` (`detail.cfi`, labelled by
+  `detail.tocItem?.label ?? fraction%`); `BookmarksPanel` adds, lists, jumps
+  and removes. The toolbar bookmark icon is filled when the current position
+  is bookmarked.
 
 PDF (`src/components/pdf-reader-view.tsx`):
 
@@ -137,6 +169,10 @@ PDF (`src/components/pdf-reader-view.tsx`):
 - The same bottom position pill as the EPUB reader shows `Page <n> of <total>`
   (real page numbers here); the header keeps its own `n / total` readout
   between the prev/next buttons.
+- Bookmarks use the same panel/hook as EPUB with `page:<n>` as the CFI and
+  `Page <n>` as the label; jumping parses the page number and calls
+  `goToPage`. Click-outside and Escape close the panel before the reader.
+- PDF in-book search and a text layer/outline are not implemented yet.
 
 ## Device layer (`src-tauri/src/devices.rs`)
 

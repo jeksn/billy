@@ -1,5 +1,6 @@
 import {
   ArrowLeftIcon,
+  BookmarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   MinusIcon,
@@ -11,10 +12,12 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 
 import { Button } from '@/components/ui/button'
 import { cn } from 'cn'
+import { BookmarksPanel } from '@/components/reader-bookmarks'
 import {
   PageNumberModeButton,
   PageNumberOverlay,
 } from '@/components/reader-page-numbers'
+import { useBookmarks } from '@/hooks/use-bookmarks'
 import { usePageNumberMode } from '@/hooks/use-page-number-mode'
 import { usePersistentState } from '@/hooks/use-persistent-state'
 import { readBookFile, type Book } from '@/lib/api'
@@ -178,6 +181,10 @@ export function PdfReaderView({
   const [status, setStatus] = useState<ReaderStatus>('loading')
   const [currentPage, setCurrentPage] = useState(
     () => pageFromCfi(resumeCfi) ?? 1,
+  )
+  const [bookmarksOpen, setBookmarksOpen] = useState(false)
+  const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(
+    book.id,
   )
   // Zoom is remembered per book, seeded from the old global key on first open.
   const [zoom, setZoom] = usePersistentState<number>(
@@ -344,7 +351,12 @@ export function PdfReaderView({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose()
+        // Escape closes an open panel before it closes the reader.
+        if (bookmarksOpen) {
+          setBookmarksOpen(false)
+        } else {
+          onClose()
+        }
       } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
         event.preventDefault()
         goToPage(currentPage + 1)
@@ -355,7 +367,7 @@ export function PdfReaderView({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [currentPage, goToPage, onClose])
+  }, [currentPage, goToPage, onClose, bookmarksOpen])
 
   const adjustZoom = (delta: number) => {
     setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + delta)))
@@ -453,8 +465,48 @@ export function PdfReaderView({
             mode={pageNumberMode}
             onChange={setPageNumberMode}
           />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setBookmarksOpen((open) => !open)}
+          >
+            <BookmarkIcon
+              className={
+                bookmarks.some((b) => b.cfi === `page:${currentPage}`)
+                  ? 'fill-current'
+                  : undefined
+              }
+            />
+            <span className="sr-only">Toggle bookmarks</span>
+          </Button>
         </div>
       </header>
+
+      {bookmarksOpen && (
+        <BookmarksPanel
+          bookmarks={bookmarks}
+          currentCfi={status === 'ready' ? `page:${currentPage}` : null}
+          addLabel="Bookmark this page"
+          onAdd={() =>
+            void addBookmark(`page:${currentPage}`, `Page ${currentPage}`)
+          }
+          onJump={(cfi) => {
+            const page = pageFromCfi(cfi)
+            if (page !== null) goToPage(page)
+          }}
+          onRemove={(cfi) => void removeBookmark(cfi)}
+        />
+      )}
+
+      {/* Click-outside dismisses the bookmarks panel; above the pages,
+          below the header and panel. */}
+      {bookmarksOpen && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-11 bottom-0 z-10"
+          onClick={() => setBookmarksOpen(false)}
+        />
+      )}
 
       {status === 'loading' && (
         <div className="absolute inset-0 z-10 flex items-center justify-center text-sm text-muted-foreground">

@@ -48,6 +48,13 @@ pub fn migrate(conn: &Connection) -> Result<(), AppError> {
             cfi     TEXT,
             percent INTEGER NOT NULL DEFAULT 0,
             at      INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS bookmarks (
+            book_id    TEXT NOT NULL,
+            cfi        TEXT NOT NULL,
+            label      TEXT NOT NULL,
+            created_at INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (book_id, cfi)
         );",
     )?;
     // Migration for libraries created before the year column existed.
@@ -277,5 +284,68 @@ pub fn get_progress_for(
 
 pub fn delete_progress(conn: &Connection, book_id: &str) -> Result<(), AppError> {
     conn.execute("DELETE FROM progress WHERE book_id = ?1", params![book_id])?;
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct BookmarkRow {
+    pub book_id: String,
+    pub cfi: String,
+    pub label: String,
+    pub created_at: i64,
+}
+
+pub fn list_bookmarks(
+    conn: &Connection,
+    book_id: &str,
+) -> Result<Vec<BookmarkRow>, AppError> {
+    let mut stmt = conn.prepare(
+        "SELECT book_id, cfi, label, created_at FROM bookmarks
+         WHERE book_id = ?1 ORDER BY created_at",
+    )?;
+    let rows = stmt.query_map(params![book_id], |row| {
+        Ok(BookmarkRow {
+            book_id: row.get(0)?,
+            cfi: row.get(1)?,
+            label: row.get(2)?,
+            created_at: row.get(3)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
+pub fn upsert_bookmark(
+    conn: &Connection,
+    book_id: &str,
+    cfi: &str,
+    label: &str,
+    created_at: i64,
+) -> Result<(), AppError> {
+    conn.execute(
+        "INSERT INTO bookmarks (book_id, cfi, label, created_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(book_id, cfi) DO UPDATE SET label = ?3, created_at = ?4",
+        params![book_id, cfi, label, created_at],
+    )?;
+    Ok(())
+}
+
+pub fn delete_bookmark(
+    conn: &Connection,
+    book_id: &str,
+    cfi: &str,
+) -> Result<(), AppError> {
+    conn.execute(
+        "DELETE FROM bookmarks WHERE book_id = ?1 AND cfi = ?2",
+        params![book_id, cfi],
+    )?;
+    Ok(())
+}
+
+pub fn delete_bookmarks(conn: &Connection, book_id: &str) -> Result<(), AppError> {
+    conn.execute("DELETE FROM bookmarks WHERE book_id = ?1", params![book_id])?;
     Ok(())
 }

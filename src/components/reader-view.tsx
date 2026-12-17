@@ -1,6 +1,7 @@
 import 'foliate-js/view.js'
 import {
   ArrowLeftIcon,
+  BookmarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   Columns2Icon,
@@ -9,21 +10,30 @@ import {
   PaletteIcon,
   PlusIcon,
   Rows3Icon,
+  SearchIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { cn } from 'cn'
+import { BookmarksPanel } from '@/components/reader-bookmarks'
 import {
   PageNumberModeButton,
   PageNumberOverlay,
 } from '@/components/reader-page-numbers'
+import { useBookmarks } from '@/hooks/use-bookmarks'
 import { usePageNumberMode } from '@/hooks/use-page-number-mode'
 import { usePersistentState } from '@/hooks/use-persistent-state'
 import { saveProgress } from '@/lib/progress'
 import { readBookFile, type Book } from '@/lib/api'
+import {
+  drawMatchHighlight,
+  SEARCH_ANNOTATION_PREFIX,
+  type HighlightRect,
+} from '@/lib/foliate-search-highlight'
 
 interface TocItem {
   label: string
@@ -38,12 +48,49 @@ interface RelocateDetail {
   pageItem?: { label?: string } | null
   /** Current section index, for measuring characters per page. */
   section?: { current: number; total: number }
+  /** Current TOC chapter, used as the bookmark label. */
+  tocItem?: { label?: string } | null
 }
+
+interface SearchExcerpt {
+  pre: string
+  match: string
+  post: string
+}
+
+interface SearchResultItem {
+  cfi: string
+  excerpt: SearchExcerpt
+}
+
+interface SearchGroup {
+  label: string
+  items: SearchResultItem[]
+}
+
+/** Events yielded by foliate's book-wide search generator. */
+type SearchEvent =
+  | { progress: number }
+  | { label: string; subitems: SearchResultItem[] }
+  | { cfi: string; excerpt: SearchExcerpt }
+  | 'done'
 
 interface FoliateRenderer extends HTMLElement {
   setStyles?: (css: string) => void
   /** Pages in the current section, including the two margin pages. */
   readonly pages?: number
+  getContents?: () => {
+    index: number
+    overlayer: {
+      add: (
+        key: string,
+        range: Range,
+        draw: (rects: HighlightRect[]) => SVGElement,
+      ) => void
+      remove: (key: string) => void
+    }
+    doc: Document
+  }[]
 }
 
 interface FoliateView extends HTMLElement {
@@ -53,6 +100,15 @@ interface FoliateView extends HTMLElement {
   next(): Promise<void>
   goLeft(): Promise<void>
   goRight(): Promise<void>
+  /** Book-wide search; yields progress, per-chapter result groups, 'done'. */
+  search(opts: { query: string }): AsyncGenerator<SearchEvent, void, unknown>
+  /** Remove search highlights from the rendered pages. */
+  clearSearch(): void
+  addAnnotation(annotation: { value: string }, remove?: boolean): Promise<void>
+  resolveNavigation(target: string): {
+    index: number
+    anchor: (doc: Document) => Range
+  } | null
   renderer: FoliateRenderer
   book: { toc?: TocItem[]; sections?: { size?: number }[] }
 }
@@ -180,8 +236,26 @@ export function ReaderView({
   const viewRef = useRef<FoliateView | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [toc, setToc] = useState<TocItem[]>([])
-  const [tocOpen, setTocOpen] = useState(false)
+  /** Which left panel is open; only one at a time. */
+  const [panel, setPanel] = useState<'toc' | 'bookmarks' | 'search' | null>(null)
   const [positionLabel, setPositionLabel] = useState<string | null>(null)
+  /** Current position, for bookmarking: CFI plus a human label. */
+  const [currentPosition, setCurrentPosition] = useState<{
+    cfi: string
+    label: string
+  } | null>(null)
+  const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(
+    book.id,
+  )
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchGroups, setSearchGroups] = useState<SearchGroup[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchProgress, setSearchProgress] = useState(0)
+  const [searched, setSearched] = useState(false)
+  /** In-flight search, so jumps and new searches wait for it to finish. */
+  const searchTaskRef = useRef<Promise<void> | null>(null)
+  /** Incremented to cancel an in-flight search run. */
+  const searchRunRef = useRef(0)
   const [pageNumberMode, setPageNumberMode] = usePageNumberMode()
   const [storedFontSize, setFontSize] = usePersistentState<number>(
     'billy.reader.fontSize',
@@ -212,6 +286,36 @@ export function ReaderView({
     view.style.display = 'block'
     view.style.height = '100%'
     viewRef.current = view
+    // Draw search matches as selection-style highlights instead of
+    // foliate's hardcoded red outline boxes (see
+    // src/lib/foliate-search-highlight.ts). Non-search annotations keep
+    // foliate's own drawing.
+    const addAnnotation = view.addAnnotation.bind(view)
+    view.addAnnotation = async (annotation, remove) => {
+      const { value } = annotation
+      if (!value.startsWith(SEARCH_ANNOTATION_PREFIX)) {
+        return addAnnotation(annotation, remove)
+      }
+      const resolved = view.resolveNavigation(
+        value.slice(SEARCH_ANNOTATION_PREFIX.length),
+      )
+      // Yield a microtask like foliate's own addAnnotation does. When a
+      // section loads, create-overlayer calls this before the renderer has
+      // swapped in the new view, so a synchronous getContents() lookup sees
+      // the old section and the highlight is silently dropped.
+      await Promise.resolve()
+      const target = resolved
+        ? view.renderer.getContents?.().find(
+            (x) => x.index === resolved.index && x.overlayer,
+          )
+        : undefined
+      if (!resolved || !target) return
+      if (remove) {
+        target.overlayer.remove(value)
+        return
+      }
+      target.overlayer.add(value, resolved.anchor(target.doc), drawMatchHighlight)
+    }
     // Smoothed characters-per-page estimate for the page-number pill,
     // recalibrated from each section as it is read.
     const charsPerPage = { current: 0 }
@@ -225,6 +329,12 @@ export function ReaderView({
           (detail.fraction ?? 0) * 100,
           Date.now(),
         )
+        setCurrentPosition({
+          cfi: detail.cfi,
+          label:
+            detail.tocItem?.label ??
+            `${Math.round((detail.fraction ?? 0) * 100)}%`,
+        })
       }
       setPositionLabel(formatPositionLabel(view, detail, charsPerPage))
     })
@@ -275,13 +385,36 @@ export function ReaderView({
     viewRef.current?.renderer?.setAttribute?.('flow', flow)
   }, [flow, status])
 
+  const closeSearch = useCallback(() => {
+    // Cancel any scan still running and drop its highlights and results.
+    searchRunRef.current += 1
+    setSearching(false)
+    setSearchGroups([])
+    setSearched(false)
+    setSearchProgress(0)
+    viewRef.current?.clearSearch()
+  }, [])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const view = viewRef.current
       if (!view) return
       if (event.key === 'Escape') {
-        onClose()
-      } else if (event.key === 'ArrowRight') {
+        // Escape closes an open panel before it closes the reader.
+        if (panel !== null) {
+          if (panel === 'search') closeSearch()
+          setPanel(null)
+        } else {
+          onClose()
+        }
+        return
+      }
+      // Don't turn pages while typing in the search field.
+      const target = event.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        return
+      }
+      if (event.key === 'ArrowRight') {
         void view.goRight()
       } else if (event.key === 'ArrowLeft') {
         void view.goLeft()
@@ -289,7 +422,71 @@ export function ReaderView({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  }, [onClose, panel, closeSearch])
+
+  const togglePanel = (next: 'toc' | 'bookmarks' | 'search') => {
+    const closing = panel === next
+    // Leaving the search panel (including toggling it shut) drops its
+    // highlights and cancels any run still scanning the book.
+    if (panel === 'search' && (next !== 'search' || closing)) closeSearch()
+    setPanel(closing ? null : next)
+  }
+
+  const runSearch = async () => {
+    const view = viewRef.current
+    const query = searchQuery.trim()
+    if (!view || !query || searching) return
+    setSearching(true)
+    setSearchProgress(0)
+    setSearchGroups([])
+    setSearched(true)
+    // Let a cancelled run unwind before starting another one; two foliate
+    // searches on the same view fight over the highlight annotations.
+    if (searchTaskRef.current) await searchTaskRef.current
+    const runId = ++searchRunRef.current
+    const groups: SearchGroup[] = []
+    const task: Promise<void> = (async () => {
+      try {
+        for await (const event of view.search({ query })) {
+          if (runId !== searchRunRef.current) {
+            view.clearSearch()
+            return
+          }
+          if (event === 'done') break
+          if ('progress' in event) {
+            setSearchProgress(event.progress)
+          } else if ('subitems' in event) {
+            groups.push({ label: event.label, items: event.subitems })
+            setSearchGroups([...groups])
+          }
+        }
+      } catch (error) {
+        if (runId === searchRunRef.current) {
+          toast.error(`Search failed: ${String(error)}`)
+        }
+      } finally {
+        if (runId === searchRunRef.current) {
+          searchTaskRef.current = null
+          setSearching(false)
+        }
+      }
+    })()
+    searchTaskRef.current = task
+    await task
+  }
+
+  /**
+   * Jump to a search result. A click that lands while the search is still
+   * streaming its results waits for it to finish first — navigating
+   * mid-search loses the navigation (the first click after searching
+   * otherwise appears dead).
+   */
+  const jumpToResult = async (cfi: string) => {
+    const view = viewRef.current
+    if (!view) return
+    if (searchTaskRef.current) await searchTaskRef.current
+    await view.goTo(cfi)
+  }
 
   const adjustFont = (delta: number) => {
     setFontSize(Math.min(200, Math.max(60, fontSize + delta)))
@@ -380,15 +577,38 @@ export function ReaderView({
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={() => setTocOpen((open) => !open)}
+            onClick={() => togglePanel('bookmarks')}
           >
-            {tocOpen ? <XIcon /> : <ListIcon />}
+            <BookmarkIcon
+              className={
+                currentPosition &&
+                bookmarks.some((b) => b.cfi === currentPosition.cfi)
+                  ? 'fill-current'
+                  : undefined
+              }
+            />
+            <span className="sr-only">Toggle bookmarks</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => togglePanel('search')}
+          >
+            <SearchIcon />
+            <span className="sr-only">Search in book</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => togglePanel('toc')}
+          >
+            {panel === 'toc' ? <XIcon /> : <ListIcon />}
             <span className="sr-only">Toggle table of contents</span>
           </Button>
         </div>
       </header>
 
-      {tocOpen && (
+      {panel === 'toc' && (
         <nav className="absolute top-11 bottom-0 left-0 z-20 w-64 overflow-y-auto border-r bg-background/90 p-2 backdrop-blur">
           <TocList
             items={toc}
@@ -397,6 +617,100 @@ export function ReaderView({
             }}
           />
         </nav>
+      )}
+
+      {panel === 'bookmarks' && (
+        <BookmarksPanel
+          bookmarks={bookmarks}
+          currentCfi={currentPosition?.cfi ?? null}
+          addLabel="Bookmark this page"
+          onAdd={() => {
+            if (currentPosition) {
+              void addBookmark(currentPosition.cfi, currentPosition.label)
+            }
+          }}
+          onJump={(cfi) => void viewRef.current?.goTo(cfi)}
+          onRemove={(cfi) => void removeBookmark(cfi)}
+        />
+      )}
+
+      {panel === 'search' && (
+        <nav className="absolute top-11 bottom-0 left-0 z-20 flex w-72 flex-col border-r bg-background/90 backdrop-blur">
+          <form
+            className="flex items-center gap-1 p-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void runSearch()
+            }}
+          >
+            <Input
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search in book..."
+              aria-label="Search in book"
+              autoFocus
+            />
+            <Button
+              type="submit"
+              variant="ghost"
+              size="icon-sm"
+              disabled={searching || !searchQuery.trim()}
+            >
+              <SearchIcon />
+              <span className="sr-only">Search</span>
+            </Button>
+          </form>
+          <div className="flex-1 overflow-y-auto px-2 pb-2">
+            {searching && (
+              <p className="px-2 py-1 text-xs text-muted-foreground">
+                Searching... {Math.round(searchProgress * 100)}%
+              </p>
+            )}
+            {!searching && searched && searchGroups.length === 0 && (
+              <p className="px-2 py-1 text-xs text-muted-foreground">
+                No matches.
+              </p>
+            )}
+            {searchGroups.map((group, groupIndex) => (
+              <div key={`${group.label}-${groupIndex}`}>
+                <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                  {group.label || 'Unknown chapter'}
+                </p>
+                <ul className="flex flex-col">
+                  {group.items.map((item) => (
+                    <li key={item.cfi}>
+                      <button
+                        type="button"
+                        className="w-full cursor-pointer rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                        onClick={() => void jumpToResult(item.cfi)}
+                      >
+                        {item.excerpt.pre}
+                        <mark className="rounded-sm bg-primary/20 text-foreground">
+                          {item.excerpt.match}
+                        </mark>
+                        {item.excerpt.post}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {/* Click-outside dismisses an open panel; sits above the book but
+          below the header and panels, and before the page-turn buttons in
+          DOM order so those stay clickable. */}
+      {panel !== null && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-11 bottom-0 z-10"
+          onClick={() => {
+            if (panel === 'search') closeSearch()
+            setPanel(null)
+          }}
+        />
       )}
 
       {status === 'loading' && (

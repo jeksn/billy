@@ -36,6 +36,15 @@ pub struct ProgressEntry {
     pub at: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookmarkEntry {
+    pub book_id: String,
+    pub cfi: String,
+    pub label: String,
+    pub created_at: i64,
+}
+
 fn detect_calibre_library(app: &AppHandle) -> Option<String> {
     let home = app.path().home_dir().ok()?;
     let dir = home.join("Calibre Library");
@@ -297,6 +306,57 @@ async fn clear_progress(app: AppHandle, book_id: String) -> Result<(), AppError>
 }
 
 #[tauri::command]
+async fn get_bookmarks(
+    app: AppHandle,
+    book_id: String,
+) -> Result<Vec<BookmarkEntry>, AppError> {
+    run_blocking(app, move |app| {
+        let state = app.state::<SharedState>();
+        state.with_library(|lib| {
+            Ok(lib
+                .list_bookmarks(&book_id)?
+                .into_iter()
+                .map(|row| BookmarkEntry {
+                    book_id: row.book_id,
+                    cfi: row.cfi,
+                    label: row.label,
+                    created_at: row.created_at,
+                })
+                .collect())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_bookmark(
+    app: AppHandle,
+    book_id: String,
+    cfi: String,
+    label: String,
+    created_at: i64,
+) -> Result<(), AppError> {
+    run_blocking(app, move |app| {
+        let state = app.state::<SharedState>();
+        state.with_library(|lib| lib.save_bookmark(&book_id, &cfi, &label, created_at))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn delete_bookmark(
+    app: AppHandle,
+    book_id: String,
+    cfi: String,
+) -> Result<(), AppError> {
+    run_blocking(app, move |app| {
+        let state = app.state::<SharedState>();
+        state.with_library(|lib| lib.delete_bookmark(&book_id, &cfi))
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_devices() -> Result<Vec<devices::Device>, AppError> {
     // A single directory listing; no need for the blocking pool.
     devices::detect()
@@ -425,6 +485,9 @@ pub fn run() {
             get_progress,
             save_progress,
             clear_progress,
+            get_bookmarks,
+            save_bookmark,
+            delete_bookmark,
             save_cover,
             get_devices,
             send_to_device,

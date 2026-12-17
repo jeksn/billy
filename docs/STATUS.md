@@ -4,9 +4,8 @@ Where the project stands right now: what is verified, what is wired up but
 unproven, and what is known to be broken. Update this file when that changes —
 it is the first thing a new agent (or future you) should read.
 
-Last updated: after PDFs gained an in-app viewer, the reader moved off
-the IPC channel onto the asset protocol, the project moved from npm to
-pnpm, and the readers gained page numbers plus a working font-size
+Last updated: after EPUB search and per-book bookmarks shipped on top of the
+in-app PDF viewer, asset-protocol reader, page numbers, and working font-size
 control (see `docs/ROADMAP.md` for the shipped list and
 `docs/ARCHITECTURE.md` for why).
 
@@ -50,6 +49,22 @@ Checked by running `pnpm tauri dev` against the real library at
   the case that originally made the buttons look dead (see the font-size
   note in `docs/ARCHITECTURE.md`). The toolbar also shows the current size
   as a percentage now.
+- **Search inside EPUBs.** Verified in a headless-Chromium harness driving the
+  Vite app against the scratch library's copy of The Dispossessed (real
+  875 KB EPUB, Tauri bridge stubbed, asset fetches served from disk):
+  "Shevek" returned 844 matches grouped by chapter with excerpts; clicking the
+  first and last results moved the saved CFI to different chapters; amber
+  selection-style highlights were drawn on the visible matches (70 rects in
+  the first chapter, 18 in the last); closing the search panel cleared all
+  highlights. Highlights on a freshly loaded section only appeared after
+  fixing a microtask-ordering bug in the annotation override (see
+  `docs/ARCHITECTURE.md`).
+- **Bookmarks in both readers.** The panel lists saved bookmarks, adds the
+  current position with its chapter label (EPUB) or `Page N` (PDF) and lets
+  you jump to or remove one. Verified in the same harness: defined in
+  `billy.db`, added from the panel, shown in the list, and PDF page:1 taken
+  and listed; Rust tests cover bookmark upsert, ordering, per-book scoping,
+  and deletion with the book.
 - PDF bytes are readable by the frontend (`readBook()` returned 19 116 467
   bytes for a 19 MB PDF), which is what the PDF cover renderer needs.
 
@@ -59,7 +74,7 @@ Static checks that must stay green:
 pnpm exec tsc -b            # types
 pnpm exec oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
 pnpm build                  # vite production build
-cd src-tauri && cargo check && cargo test   # 25 Rust tests
+cd src-tauri && cargo check && cargo test   # 26 Rust tests
 ```
 
 ## Known gaps and bugs
@@ -67,7 +82,9 @@ cd src-tauri && cargo check && cargo test   # 25 Rust tests
 - PDF viewer is canvas-first: no text selection, in-document search, or
   outline/TOC yet. It renders pages lazily and drops bitmaps that scroll far
   out of view, so very large PDFs stay usable.
-- Reader polish not started: bookmarks, search within a book.
+- EPUB search lists every match grouped by chapter and jumps on click; it has
+  no next/previous-match stepping and rescans the whole book on each query.
+  Bookmarks are listed in creation order and cannot be renamed.
 - "On device" state is re-scanned from the volume every time; not persisted in
   `billy.db`.
 - Eject is macOS-only (`diskutil eject`, from the device chip); no Windows/Linux

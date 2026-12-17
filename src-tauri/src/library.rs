@@ -202,6 +202,7 @@ impl Library {
 
         db::delete_book(&self.conn, id)?;
         db::delete_progress(&self.conn, id)?;
+        db::delete_bookmarks(&self.conn, id)?;
         Ok(())
     }
 
@@ -221,6 +222,24 @@ impl Library {
 
     pub fn clear_progress(&self, book_id: &str) -> Result<(), AppError> {
         db::delete_progress(&self.conn, book_id)
+    }
+
+    pub fn list_bookmarks(&self, book_id: &str) -> Result<Vec<db::BookmarkRow>, AppError> {
+        db::list_bookmarks(&self.conn, book_id)
+    }
+
+    pub fn save_bookmark(
+        &self,
+        book_id: &str,
+        cfi: &str,
+        label: &str,
+        created_at: i64,
+    ) -> Result<(), AppError> {
+        db::upsert_bookmark(&self.conn, book_id, cfi, label, created_at)
+    }
+
+    pub fn delete_bookmark(&self, book_id: &str, cfi: &str) -> Result<(), AppError> {
+        db::delete_bookmark(&self.conn, book_id, cfi)
     }
 
     /// Write a rendered cover image into the book's folder and point the
@@ -814,6 +833,36 @@ pub fn collect_supported_files(dir: &Path) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bookmarks_survive_updates_and_go_with_the_book() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/test-bookmarks");
+        let _ = fs::remove_dir_all(&base);
+        let (lib, id) = test_library(&base);
+
+        lib.save_bookmark(&id, "epubcfi(/6/4!/4/2)", "Chapter One", 100)
+            .unwrap();
+        lib.save_bookmark(&id, "epubcfi(/6/6!/4/2)", "Chapter Two", 200)
+            .unwrap();
+        // The same position updates in place instead of duplicating.
+        lib.save_bookmark(&id, "epubcfi(/6/4!/4/2)", "Chapter One, revisited", 300)
+            .unwrap();
+
+        let list = lib.list_bookmarks(&id).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].cfi, "epubcfi(/6/6!/4/2)");
+        assert_eq!(list[1].label, "Chapter One, revisited");
+        assert_eq!(list[1].created_at, 300);
+        // Bookmarks belong to one book only.
+        assert!(lib.list_bookmarks("another-book").unwrap().is_empty());
+
+        lib.delete_bookmark(&id, "epubcfi(/6/4!/4/2)").unwrap();
+        assert_eq!(lib.list_bookmarks(&id).unwrap().len(), 1);
+
+        lib.delete_book(&id).unwrap();
+        assert!(lib.list_bookmarks(&id).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn book_serializes_with_camel_case_keys() {

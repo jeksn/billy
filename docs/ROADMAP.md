@@ -53,7 +53,13 @@ non-obvious rules.
       the bottom edge / always, chosen from a reader-toolbar dropdown (EPUB
       shows the publisher page list when present, else Kindle-style estimated
       pages; scrolled mode shows a percentage)
-- [ ] Reader polish left: bookmarks, search within book
+- [x] Reader polish: bookmarks and search within book
+  - Bookmarks in both readers: positions saved in `billy.db` (`bookmarks`
+    table), left-side panel to add the current page, jump to a saved location,
+    or remove it.
+  - Search inside EPUBs: book-wide search via `foliate-js`, results grouped by
+    chapter with excerpts, click to jump, match highlights drawn as
+    selection-style amber rectangles; highlights clear when the panel closes.
 
 ### PDF reader
 
@@ -62,6 +68,7 @@ non-obvious rules.
       (`page:<n>` in `progress.cfi`)
 - [ ] PDF text layer (selection), in-document search, and outline/TOC
 - [x] PDF reader: remember zoom per book rather than globally
+- [x] PDF bookmarks (page:<n> positions, same panel as EPUB)
 
 ## Phase 3 — Send to e-reader
 
