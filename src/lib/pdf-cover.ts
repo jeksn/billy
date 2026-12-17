@@ -1,18 +1,7 @@
-import * as pdfjsLib from 'pdfjs-dist'
 import { invoke } from '@tauri-apps/api/core'
 
 import { readBook } from '@/lib/api'
-
-let workerConfigured = false
-
-function ensureWorker() {
-  if (workerConfigured) return
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url,
-  ).toString()
-  workerConfigured = true
-}
+import { getPdfDocument } from '@/lib/pdf'
 
 /**
  * Render page 1 of a PDF to a PNG and store it as the book's cover.
@@ -22,11 +11,10 @@ export async function renderPdfCover(book: {
   id: string
   path: string
 }): Promise<void> {
-  ensureWorker()
-  const data = new Uint8Array(await readBook(book.path))
-  const task = pdfjsLib.getDocument({ data })
-  const doc = await task.promise
+  const data = await readBook(book.path)
+  const task = getPdfDocument(data)
   try {
+    const doc = await task.promise
     const page = await doc.getPage(1)
     const base = page.getViewport({ scale: 1 })
     const viewport = page.getViewport({

@@ -154,7 +154,7 @@ export function BookDetailsSheet({
                 <Button
                   className="flex-1"
                   onClick={() => {
-                    if (book.format === 'epub') {
+                    if (book.format === 'epub' || book.format === 'pdf') {
                       onRead(book)
                     } else {
                       openBook(book.path).catch((error) =>
@@ -164,7 +164,9 @@ export function BookDetailsSheet({
                   }}
                 >
                   <BookOpenIcon data-icon="inline-start" />
-                  {book.format === 'epub' ? 'Read' : 'Open'}
+                  {book.format === 'epub' || book.format === 'pdf'
+                    ? 'Read'
+                    : 'Open'}
                 </Button>
                 <Button
                   variant="outline"

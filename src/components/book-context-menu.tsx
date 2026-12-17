@@ -49,7 +49,9 @@ export function BookContextMenu({
       <ContextMenuContent className="w-52">
         <ContextMenuItem onClick={() => onRead(book)}>
           <BookOpenIcon data-icon="inline-start" />
-          {book.format === 'epub' ? 'Read...' : 'Open...'}
+          {book.format === 'epub' || book.format === 'pdf'
+            ? 'Read...'
+            : 'Open...'}
         </ContextMenuItem>
         {devices.map((device) => {
           // The reader's own format list, so a send that can never appear on

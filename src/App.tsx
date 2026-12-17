@@ -20,6 +20,7 @@ import { BookDetailsSheet } from '@/components/book-details-sheet'
 import { BookList } from '@/components/book-list'
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog'
 import { LibrarySetup } from '@/components/library-setup'
+import { PdfReaderView } from '@/components/pdf-reader-view'
 import { ReaderView } from '@/components/reader-view'
 import { SettingsSheet } from '@/components/settings-sheet'
 import {
@@ -599,15 +600,20 @@ export default function App() {
   }
 
   const readOrOpen = (book: Book) => {
-    if (book.format === 'epub') {
+    if (book.format === 'epub' || book.format === 'pdf') {
       setReadingBook(book)
     } else {
       openBook(book.path).catch((error) => toast.error(String(error)))
     }
   }
 
-  const renderContextMenu = (book: Book, children: React.ReactNode) => (
+  const renderContextMenu = (
+    book: Book,
+    children: React.ReactNode,
+    key?: string,
+  ) => (
     <BookContextMenu
+      key={key}
       book={book}
       progress={progressMap.get(book.id)}
       devices={devices}
@@ -723,6 +729,7 @@ export default function App() {
                     onDevice={isOnDevice(book)}
                     onSelect={() => setReadingBook(book)}
                   />,
+                  book.id,
                 ),
               )}
             </div>
@@ -790,6 +797,7 @@ export default function App() {
                   onDevice={isOnDevice(book)}
                   onSelect={() => setSelectedBook(book)}
                 />,
+                book.id,
               ),
             )}
           </div>
@@ -859,16 +867,28 @@ export default function App() {
         onMarkUnread={handleMarkUnread}
       />
 
-      {readingBook && (
-        <ReaderView
-          book={readingBook}
-          resumeCfi={progressMap.get(readingBook.id)?.cfi ?? null}
-          onClose={() => {
-            setReadingBook(null)
-            void refreshProgress()
-          }}
-        />
-      )}
+      {readingBook &&
+        (readingBook.format === 'pdf' ? (
+          <PdfReaderView
+            key={readingBook.id}
+            book={readingBook}
+            resumeCfi={progressMap.get(readingBook.id)?.cfi ?? null}
+            onClose={() => {
+              setReadingBook(null)
+              void refreshProgress()
+            }}
+          />
+        ) : (
+          <ReaderView
+            key={readingBook.id}
+            book={readingBook}
+            resumeCfi={progressMap.get(readingBook.id)?.cfi ?? null}
+            onClose={() => {
+              setReadingBook(null)
+              void refreshProgress()
+            }}
+          />
+        ))}
 
       <ConfirmDeleteDialog
         book={pendingDelete}
