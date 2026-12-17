@@ -12,7 +12,7 @@ export async function renderPdfCover(book: {
   path: string
 }): Promise<void> {
   const data = await readBook(book.path)
-  const task = getPdfDocument(data)
+  const task = await getPdfDocument(data)
   try {
     const doc = await task.promise
     const page = await doc.getPage(1)

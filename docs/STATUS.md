@@ -74,7 +74,7 @@ Static checks that must stay green:
 pnpm exec tsc -b            # types
 pnpm exec oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
 pnpm build                  # vite production build
-cd src-tauri && cargo check && cargo test   # 26 Rust tests
+cd src-tauri && cargo check && cargo test   # 28 Rust tests
 ```
 
 ## Known gaps and bugs
@@ -127,7 +127,7 @@ Lesson for future work: `progress.book_id` is a PRIMARY KEY, so any test that
 opens a book **overwrites** a real reading position, and cleaning up with a
 `DELETE` throws it away. When smoke-testing the reader, work on a scratch
 library (change `library_path` in
-`~/Library/Application Support/dev.billy.app/config.json`) instead of the real
+`~/Library/Application Support/dev.billy/config.json`) instead of the real
 one.
 
 ## Conventions in use

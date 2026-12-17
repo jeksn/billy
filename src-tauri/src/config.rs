@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -12,7 +13,33 @@ pub struct Config {
 
 fn config_path(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
     let dir = app.path().app_data_dir()?;
+    migrate_legacy_dir(&dir)?;
     Ok(dir.join("config.json"))
+}
+
+/// The bundle identifier used to be `dev.billy.app`, which macOS warns about
+/// because `.app` collides with the bundle extension, so app data lived under
+/// `Application Support/dev.billy.app`. Copy the config to the new directory
+/// once so a configured library path survives the rename. WebKit's local
+/// storage (reader display preferences) starts fresh under the new identifier.
+fn migrate_legacy_dir(dir: &Path) -> Result<(), AppError> {
+    if dir.file_name().and_then(|name| name.to_str()) == Some("dev.billy.app") {
+        return Ok(());
+    }
+    let config = dir.join("config.json");
+    if config.exists() {
+        return Ok(());
+    }
+    let Some(parent) = dir.parent() else {
+        return Ok(());
+    };
+    let legacy = parent.join("dev.billy.app").join("config.json");
+    if !legacy.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    fs::copy(&legacy, &config)?;
+    Ok(())
 }
 
 /// Default library location, mirroring Calibre's ~/Calibre Library convention.
@@ -40,4 +67,55 @@ pub fn save(app: &AppHandle, config: &Config) -> Result<(), AppError> {
     let raw = serde_json::to_string_pretty(config)?;
     fs::write(path, raw)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_base(name: &str) -> std::path::PathBuf {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(name);
+        let _ = fs::remove_dir_all(&base);
+        base
+    }
+
+    #[test]
+    fn copies_config_from_the_old_bundle_identifier_dir() {
+        let base = test_base("test-config-migration");
+        let legacy = base.join("dev.billy.app");
+        let current = base.join("dev.billy");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(
+            legacy.join("config.json"),
+            r#"{"library_path":"/tmp/lib"}"#,
+        )
+        .unwrap();
+
+        migrate_legacy_dir(&current).unwrap();
+        assert_eq!(
+            fs::read_to_string(current.join("config.json")).unwrap(),
+            r#"{"library_path":"/tmp/lib"}"#
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn existing_config_is_not_overwritten_by_the_legacy_copy() {
+        let base = test_base("test-config-migration-existing");
+        let legacy = base.join("dev.billy.app");
+        let current = base.join("dev.billy");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::create_dir_all(&current).unwrap();
+        fs::write(legacy.join("config.json"), r#"{"library_path":"/old"}"#).unwrap();
+        fs::write(current.join("config.json"), r#"{"library_path":"/new"}"#).unwrap();
+
+        migrate_legacy_dir(&current).unwrap();
+        assert_eq!(
+            fs::read_to_string(current.join("config.json")).unwrap(),
+            r#"{"library_path":"/new"}"#
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
 }

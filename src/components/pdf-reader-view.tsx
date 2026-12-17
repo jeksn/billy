@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 
 import { Button } from '@/components/ui/button'
 import { cn } from 'cn'
@@ -196,13 +196,19 @@ export function PdfReaderView({
 
   useEffect(() => {
     let cancelled = false
-    let task: ReturnType<typeof getPdfDocument> | null = null
+    let task: PDFDocumentLoadingTask | null = null
 
     const load = async () => {
       try {
         const file = await readBookFile(book.path)
         if (cancelled) return
-        task = getPdfDocument(await file.arrayBuffer())
+        task = await getPdfDocument(await file.arrayBuffer())
+        if (cancelled) {
+          // The effect cleanup ran while pdf.js was loading, before `task`
+          // was assigned, so nothing else will destroy this loading task.
+          void task.destroy()
+          return
+        }
         const loaded = await task.promise
         if (cancelled) return
         const first = await loaded.getPage(1)

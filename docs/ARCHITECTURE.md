@@ -27,7 +27,7 @@ src-tauri/src/
   kepub.rs               Kobo KEPUB conversion
   devices.rs             volume scan, device profiles, upload/eject
   calibre.rs             reads Calibre's metadata.db
-  config.rs              ~/Library/Application Support/dev.billy.app/config.json
+  config.rs              ~/Library/Application Support/dev.billy/config.json
   error.rs               AppError (serialises to its Display string)
 ```
 

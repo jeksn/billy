@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   // Prevent Vite from bundling Rust-side assets of the same name
@@ -22,5 +22,24 @@ export default defineConfig({
     target: 'es2021',
     minify: 'esbuild',
     sourcemap: false,
+    // Keep the framework/UI vendor code in its own chunks instead of one
+    // >500 kB entry bundle (pdf.js is already loaded on demand from
+    // src/lib/pdf.ts).
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            {
+              name: 'base-ui',
+              test: /node_modules[\\/]@base-ui[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
 })
