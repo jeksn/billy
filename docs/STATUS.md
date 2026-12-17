@@ -1,0 +1,110 @@
+# billy status
+
+Where the project stands right now: what is verified, what is wired up but
+unproven, and what is known to be broken. Update this file when that changes —
+it is the first thing a new agent (or future you) should read.
+
+Last updated: after PDFs gained an in-app viewer and the reader moved off
+the IPC channel onto the asset protocol (see `docs/ROADMAP.md` for the
+shipped list and `docs/ARCHITECTURE.md` for why).
+
+## Verified working (end to end, on this machine)
+
+Checked by running `npm run tauri dev` against the real library at
+`~/Billy Library` (103 books):
+
+- The library opens: `get_books` returns the whole catalogue and a book can be
+  opened from it. Cover images ride the same asset-protocol path
+  (`convertFileSrc`), but cover rendering itself was not visually confirmed in
+  the run that verified the reader.
+- **Book files read over the asset protocol.** A dev-build probe exercised
+  `readBookFile()` against the real library and got a 1,186,986-byte EPUB back
+  as `application/epub+zip` through `convertFileSrc` (no IPC channel, no
+  empty-file race).
+- **In-app EPUB reader opens books.** Verified with "A Christmas Carol"
+  (548 610 bytes) and "By Night in Chile" (365 869 bytes, non-ASCII path):
+  file fetched, `foliate-view.open()` resolved, TOC populated, `goTo()` ran,
+  and a `progress` row with a CFI was written — i.e. reading, pagination and
+  progress saving all fire.
+- **In-app PDF reader opens books.** `PdfReaderView` fetches the file over the
+  asset protocol, renders pages with pdf.js as they scroll into view, and
+  stores the position as `page:<n>` in the existing `progress.cfi` column
+  (percentage still drives the card status). Smoke-tested in headless Chromium
+  against a real 7.9 MB, 441-page PDF: pages rendered and the saved page 2 was
+  restored.
+- **The installed bundle reads books too.** Verified at `tauri://localhost`
+  (the origin a bundled build uses, not the Vite dev server) and again through
+  the built `/Applications/billy.app`: opening "A Christmas Carol" rendered the
+  book and wrote a CFI progress row.
+- PDF bytes are readable by the frontend (`readBook()` returned 19 116 467
+  bytes for a 19 MB PDF), which is what the PDF cover renderer needs.
+
+Static checks that must stay green:
+
+```bash
+npx tsc -b            # types
+npx oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
+npm run build         # vite production build
+cd src-tauri && cargo check && cargo test   # 25 Rust tests
+```
+
+## Known gaps and bugs
+
+- PDF viewer is canvas-first: no text selection, in-document search, or
+  outline/TOC yet. It renders pages lazily and drops bitmaps that scroll far
+  out of view, so very large PDFs stay usable.
+- Reader polish not started: bookmarks, search within a book.
+- "On device" state is re-scanned from the volume every time; not persisted in
+  `billy.db`.
+- Eject is macOS-only (`diskutil eject`, from the device chip); no Windows/Linux
+  path.
+- Kindle/MTP, Kindle format conversion, Windows/Linux: untouched. Only Kobo
+  Clara 2E and Xteink X4 Pro have been tested on hardware (see README).
+- No automated tests for the frontend; Rust tests cover cover sizing, device
+  profiles, format parsing, kepub, and library layout.
+
+## If books suddenly "file not found" again
+
+Check *which* binary you are running before debugging paths. On 2026-12-13 a
+report of "file not found" with files clearly present turned out to be a
+stale `/Applications/billy.app` from Nov 26 — it predated the asset-protocol
+move, still shipped the old `read_book` channel command, and its embedded CSP
+had no `asset:` in `connect-src`. Tell them apart with:
+
+```bash
+strings -a /Applications/billy.app/Contents/MacOS/billy | grep -c read_book      # 0 = current
+strings -a /Applications/billy.app/Contents/MacOS/billy | grep -o "connect-src[^;]*;"
+```
+
+`npm run tauri dev` never runs the installed app, so a fix can look broken if
+the .app was launched instead. Rebuild and reinstall after reader changes:
+
+```bash
+npm run tauri build && ditto src-tauri/target/release/bundle/macos/billy.app /Applications/billy.app
+```
+
+## Data incident to be aware of
+
+While fixing the reader, a test run overwrote and then deleted the reading
+progress row for **By Night in Chile** (`43c85bb0-6ad1-4f21-9d38-0cf96aed0b4f`)
+in `~/Billy Library/billy.db`. Its CFI/percent/at are gone; the book shows as
+unread. No WAL/journal copy and no local APFS snapshot survives, so the only
+recovery is the Time Machine disk named `BACKUP` (needs the user's hands) or
+manually re-finding the page. Do not treat that row as a bug.
+
+Lesson for future work: `progress.book_id` is a PRIMARY KEY, so any test that
+opens a book **overwrites** a real reading position, and cleaning up with a
+`DELETE` throws it away. When smoke-testing the reader, work on a scratch
+library (change `library_path` in
+`~/Library/Application Support/dev.billy.app/config.json`) instead of the real
+one.
+
+## Conventions in use
+
+- Commits: Conventional Commits, present tense, scoped
+  (`feat(app):`, `fix(reader):`, `style(reader):`, `assets:`). Bodies explain
+  *why*, including the failure that motivated the change.
+- UI copy is sentence case, no exclamation marks; errors say what failed and
+  what the user can do.
+- Rust module per concern; commands live in `lib.rs` and stay thin, the work
+  belongs in a module (`library.rs`, `devices.rs`, `cover.rs`, …).

@@ -3,6 +3,10 @@
 Working file for what's built, what's next, and research notes for bigger
 features. Check items off as they ship.
 
+Companion docs: [STATUS.md](STATUS.md) for what is verified today and what is
+known broken, [ARCHITECTURE.md](ARCHITECTURE.md) for the code map and the
+non-obvious rules.
+
 ## Done
 
 - [x] Library storage in `~/Billy Library`, Calibre-style per-book folders
@@ -32,17 +36,28 @@ features. Check items off as they ship.
 ## Phase 2 — Reading
 
 - [x] In-app EPUB reader — foliate-js (npm 1.0.1), paginated, TOC sidebar,
-      font-size controls, keyboard nav, per-book position saved to
-      localStorage
+      font-size controls, keyboard nav, per-book position saved to `billy.db`
+- [x] Reader reads book files over the asset protocol (`fetch` +
+      `convertFileSrc`) instead of shipping bytes through an IPC `Channel`,
+      which resolved before the data arrived and opened an empty file
+      ("File not found")
 - [x] Replace the details-sheet "Open" button with the in-app reader (EPUB
-      opens in-app as "Read"; PDF still hands off to the system until PDF
-      rendering exists)
+      and PDF open in-app as "Read"; other formats still hand off to the
+      system)
 - [x] PDF cover rendering from page 1 (pdf.js in the webview, saved via a
       `save_cover` command — no native PDF dependency; auto-backfills PDFs
       without covers)
 - [x] Reader polish: scrolled mode toggle, reading theme (default/paper/dark
       with matching chrome)
 - [ ] Reader polish left: bookmarks, search within book
+
+### PDF reader
+
+- [x] Read PDFs in the app with pdf.js: continuous scroll, lazy per-page
+      canvas rendering, page navigation, zoom, and position restore
+      (`page:<n>` in `progress.cfi`)
+- [ ] PDF text layer (selection), in-document search, and outline/TOC
+- [ ] PDF reader: remember zoom per book rather than globally
 
 ## Phase 3 — Send to e-reader
 
@@ -52,7 +67,7 @@ features. Check items off as they ship.
       title-sorted on-device names)
 - [x] KEPUB conversion for Kobos (Rust kepubifier: Kobo spans injected into
       content documents, `.kepub.epub` output; toggle in settings)
-- [ ] Safe eject from within billy
+- [x] Safe eject from within billy (device chip → `diskutil eject`)
 - [ ] "On device" tracking persisted in billy.db (currently re-scanned)
 - [ ] MTP support via `mtp-rs` for USB-C Kindles
 - [ ] Kindle format conversion (AZW3/MOBI — big, separate item)
