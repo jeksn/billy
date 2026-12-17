@@ -38,6 +38,21 @@ function pageFromCfi(cfi: string | null): number | null {
 }
 
 /**
+ * The pre-per-book global zoom, read once so an existing preference seeds
+ * each book's first open instead of resetting to 100%.
+ */
+function legacyGlobalZoom(): number {
+  try {
+    const value = Number(
+      JSON.parse(localStorage.getItem('billy.reader.pdfZoom') ?? 'null'),
+    )
+    return Number.isFinite(value) && value > 0 ? value : 1
+  } catch {
+    return 1
+  }
+}
+
+/**
  * One canvas per page, rendered only while it is near the viewport. Pages that
  * scroll far away drop their canvas again so a 600-page PDF does not pin
  * hundreds of megabytes of bitmap in the webview.
@@ -164,7 +179,11 @@ export function PdfReaderView({
   const [currentPage, setCurrentPage] = useState(
     () => pageFromCfi(resumeCfi) ?? 1,
   )
-  const [zoom, setZoom] = usePersistentState<number>('billy.reader.pdfZoom', 1)
+  // Zoom is remembered per book, seeded from the old global key on first open.
+  const [zoom, setZoom] = usePersistentState<number>(
+    `billy.reader.pdfZoom.${book.id}`,
+    legacyGlobalZoom(),
+  )
   const [pageNumberMode, setPageNumberMode] = usePageNumberMode()
   const initialPage = pageFromCfi(resumeCfi)
 

@@ -61,7 +61,7 @@ non-obvious rules.
       canvas rendering, page navigation, zoom, and position restore
       (`page:<n>` in `progress.cfi`)
 - [ ] PDF text layer (selection), in-document search, and outline/TOC
-- [ ] PDF reader: remember zoom per book rather than globally
+- [x] PDF reader: remember zoom per book rather than globally
 
 ## Phase 3 — Send to e-reader
 

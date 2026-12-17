@@ -128,8 +128,9 @@ PDF (`src/components/pdf-reader-view.tsx`):
   cover renderer.
 - Continuous scroll with one canvas per page, rendered by an
   `IntersectionObserver` (`rootMargin: 800px`) and cleared when far out of view.
-  Pages are fitted to the window with a user zoom multiplier
-  (`billy.reader.pdfZoom`).
+  Pages are fitted to the window with a user zoom multiplier remembered per
+  book (`billy.reader.pdfZoom.<bookId>`, seeded from the old global key on
+  first open).
 - Position is stored as `page:<n>` in `progress.cfi`, with
   `percent = page / numPages * 100`, so cards and the continue-reading row work
   the same as for EPUB.
