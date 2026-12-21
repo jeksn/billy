@@ -9,6 +9,7 @@ export function BookCard({
   onSelect,
   progress,
   onDevice,
+  showProgressPercent = false,
 }: {
   book: Book
   onSelect: () => void
@@ -16,6 +17,8 @@ export function BookCard({
   progress?: ReadingProgress
   /** Whether the book is already on a connected e-reader. */
   onDevice?: boolean
+  /** Continue-reading cards keep the percentage; the library shows a status badge. */
+  showProgressPercent?: boolean
 }) {
   const cover = coverUrl(book)
   const status = statusOf(progress)
@@ -42,9 +45,14 @@ export function BookCard({
         <Badge className="absolute right-1.5 bottom-1.5 uppercase">
           {book.format}
         </Badge>
-        {status === 'in-progress' && (
-          <Badge variant="secondary" className="absolute bottom-1.5 left-1.5">
-            {progress!.percent}%
+        {status === 'in-progress' && progress && (
+          <Badge
+            variant="secondary"
+            className="absolute bottom-1.5 left-1.5"
+            title={`${progress.percent}% read`}
+            aria-label={`In progress, ${progress.percent}% read`}
+          >
+            {showProgressPercent ? `${progress.percent}%` : 'In progress'}
           </Badge>
         )}
         {status === 'completed' && (

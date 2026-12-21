@@ -10,6 +10,7 @@ import {
   SearchIcon,
   SettingsIcon,
   TabletIcon,
+  XIcon,
 } from 'lucide-react'
 
 import { cn } from 'cn'
@@ -685,6 +686,17 @@ export default function App() {
             </span>
           </Button>
 
+          {hasActiveFilters(activeFilters) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+            >
+              <XIcon data-icon="inline-start" />
+              Clear
+            </Button>
+          )}
+
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -717,7 +729,7 @@ export default function App() {
 
       <main className="flex-1 bg-muted/40 p-6">
         {currentlyReading.length > 0 && !hasActiveFilters(activeFilters) && (
-          <section className="mb-6 flex flex-col gap-3">
+          <section className="mb-6 flex flex-col gap-3 rounded-xl border bg-background/70 p-4">
             <h2 className="text-sm font-medium">Continue reading</h2>
             <div className={cn('grid gap-4', GRID_SIZES[gridSize])}>
               {currentlyReading.map((book) =>
@@ -727,6 +739,7 @@ export default function App() {
                     book={book}
                     progress={progressMap.get(book.id)}
                     onDevice={isOnDevice(book)}
+                    showProgressPercent
                     onSelect={() => setReadingBook(book)}
                   />,
                   book.id,

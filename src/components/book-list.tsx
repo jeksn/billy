@@ -63,8 +63,12 @@ export function BookList({
               {book.year ?? ''}
             </span>
             {status === 'in-progress' && progress && (
-              <span className="w-10 text-xs text-primary">
-                {progress.percent}%
+              <span
+                className="w-20 text-xs text-primary"
+                title={`${progress.percent}% read`}
+                aria-label={`In progress, ${progress.percent}% read`}
+              >
+                In progress
               </span>
             )}
             {status === 'completed' && (
