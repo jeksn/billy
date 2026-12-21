@@ -20,7 +20,8 @@ Orientation for any coding agent working in this repo.
 - Rust commands stay thin and use `run_blocking()`; logic belongs in a module.
 - `progress.book_id` is a PRIMARY KEY. Opening a book overwrites a real reading
   position, so smoke-test the reader against a scratch library, not
-  `~/Billy Library`.
+  `~/Billy Library` (`pnpm tauri dev` defaults to `~/billy-scratch-library` via
+  `config.dev.json`).
 
 ## Before saying a change is done
 

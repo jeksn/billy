@@ -64,6 +64,11 @@ pnpm install
 pnpm tauri dev
 ```
 
+`pnpm tauri dev` uses a separate `config.dev.json` and defaults to
+`~/billy-scratch-library` instead of `~/Billy Library`, so development never
+opens or changes your real library. Set `BILLY_DEV_LIBRARY_PATH` to point dev
+at a different scratch folder.
+
 Build a release binary:
 
 ```bash

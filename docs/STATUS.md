@@ -4,10 +4,11 @@ Where the project stands right now: what is verified, what is wired up but
 unproven, and what is known to be broken. Update this file when that changes —
 it is the first thing a new agent (or future you) should read.
 
-Last updated: Cmd+K is now a results-first command palette (see
-`docs/ROADMAP.md` for the shipped list and `docs/ARCHITECTURE.md` for why).
-EPUB search and per-book bookmarks shipped earlier on top of the in-app PDF
-viewer, asset-protocol reader, page numbers, and working font-size control.
+Last updated: Settings is a top-anchored dialog matching the Cmd+K command
+palette, the library home separates Continue reading into its own panel and
+shows an explicit In progress marker in the grid/list (percentages stay on
+Continue reading cards), and active filters expose a Clear button in the
+header. Dev mode now uses its own config and the scratch library.
 ACSM/Adobe DRM and conversion research is recorded and parked in
 `docs/ACSM_DRM_RESEARCH.md`.
 
@@ -75,6 +76,21 @@ Checked by running `pnpm tauri dev` against the real library at
   `⌘Enter` opens the reader; Format/Status/Author/Year/Device menus and
   removable filter chips update results; Backspace on an empty query removes the
   last chip; no-match state shows a clear action; Escape closes.
+- **Library home, settings dialog, and dev scratch library.** Verified in the
+  headless-Chromium harness: the Continue reading section is a bordered panel;
+  Continue reading cards show percentages (11%, 62%, 3%) while library cards
+  and list rows show an `In progress` marker; active filters add a header
+  `Clear` button that restores the library; Settings opens as the top-anchored
+  scrollable dialog with blurred backdrop. Running `pnpm tauri dev` wrote
+  `~/Library/Application Support/dev.billy/config.dev.json` pointing at
+  `~/billy-scratch-library` while production `config.json` remained
+  `~/Billy Library`. The scratch library now has 10 books covering EPUB/PDF,
+  unread/in-progress/completed, multiple authors/years, and non-ASCII titles.
+- **Overscroll/scroll containment.** Verified at a 650px-tall viewport: the
+  document does not scroll (`window.scrollY` stays 0), `<main>` is the only
+  scroller, the header/footer stay pinned, and extra wheel input stops at the
+  main bounds; `html`, `body`, and `<main>` compute `overscroll-behavior-y:
+  none`.
 - PDF bytes are readable by the frontend (`readBook()` returned 19 116 467
   bytes for a 19 MB PDF), which is what the PDF cover renderer needs.
 
@@ -84,7 +100,7 @@ Static checks that must stay green:
 pnpm exec tsc -b            # types
 pnpm exec oxlint src        # lint (6 pre-existing react-hooks warnings, 0 errors)
 pnpm build                  # vite production build
-cd src-tauri && cargo check && cargo test   # 28 Rust tests
+cd src-tauri && cargo check && cargo test   # 29 Rust tests
 ```
 
 ## Known gaps and bugs
@@ -138,10 +154,10 @@ manually re-finding the page. Do not treat that row as a bug.
 
 Lesson for future work: `progress.book_id` is a PRIMARY KEY, so any test that
 opens a book **overwrites** a real reading position, and cleaning up with a
-`DELETE` throws it away. When smoke-testing the reader, work on a scratch
-library (change `library_path` in
-`~/Library/Application Support/dev.billy/config.json`) instead of the real
-one.
+`DELETE` throws it away. When smoke-testing the reader, work on the scratch
+library: `pnpm tauri dev` uses `~/Library/Application Support/dev.billy/config.dev.json`
+(default `~/billy-scratch-library`, or `BILLY_DEV_LIBRARY_PATH`) instead of
+the real config (`config.json`).
 
 ## Conventions in use
 

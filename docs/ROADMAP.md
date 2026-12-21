@@ -22,12 +22,16 @@ parked ACSM/Adobe DRM and conversion research.
       removable active-filter chips for author/format/status/year/device over a
       dimmed, blurred library backdrop
 - [x] Book details sidebar with reveal-in-folder
-- [x] Settings pane: theme (system/light/dark), layout, sort, library
+- [x] Settings dialog: theme (system/light/dark), layout, sort, library
+      (top-anchored modal matching the Cmd+K palette)
+- [x] Continue reading panel with its own background, percentage on Continue
+      reading cards, explicit In progress badge in the library/list, and a
+      header Clear button when filters are active
 - [x] Native-feeling chrome: overlay titlebar, drag region, dark mode
 - [x] In-app EPUB reader (foliate-js): paginated, TOC, font size, position
       restore, immersive full-window layout
 - [x] Reading progress in billy.db (travels with the library folder),
-      continue-reading row, card/list indicators, completed status
+      continue-reading panel, card/list indicators, completed status
 - [x] Calibre migration: read status from a boolean custom column
       (#read / #finished / #done / #completed) carried over as completed;
       first-run "Migrate from Calibre" offer when ~/Calibre Library exists

@@ -11,10 +11,22 @@ pub struct Config {
     pub library_path: Option<String>,
 }
 
+const DEV_LIBRARY_DIR: &str = "billy-scratch-library";
+
+/// `pnpm tauri dev` uses a separate config file so local testing never reads or
+/// overwrites the real library's config. Production keeps `config.json`.
+fn config_file_name(dev: bool) -> &'static str {
+    if dev {
+        "config.dev.json"
+    } else {
+        "config.json"
+    }
+}
+
 fn config_path(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
     let dir = app.path().app_data_dir()?;
     migrate_legacy_dir(&dir)?;
-    Ok(dir.join("config.json"))
+    Ok(dir.join(config_file_name(tauri::is_dev())))
 }
 
 /// The bundle identifier used to be `dev.billy.app`, which macOS warns about
@@ -42,9 +54,19 @@ fn migrate_legacy_dir(dir: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Default library location, mirroring Calibre's ~/Calibre Library convention.
+/// Default library location: `~/Billy Library` for the app, or
+/// `~/billy-scratch-library` in development (override with
+/// `BILLY_DEV_LIBRARY_PATH`) so `pnpm tauri dev` never touches the real one.
 pub fn default_library_path(app: &AppHandle) -> Result<std::path::PathBuf, AppError> {
     let home = app.path().home_dir()?;
+    if tauri::is_dev() {
+        if let Some(path) = std::env::var_os("BILLY_DEV_LIBRARY_PATH") {
+            if !path.is_empty() {
+                return Ok(std::path::PathBuf::from(path));
+            }
+        }
+        return Ok(home.join(DEV_LIBRARY_DIR));
+    }
     Ok(home.join("Billy Library"))
 }
 
@@ -79,6 +101,12 @@ mod tests {
             .join(name);
         let _ = fs::remove_dir_all(&base);
         base
+    }
+
+    #[test]
+    fn dev_and_release_use_separate_config_files() {
+        assert_eq!(config_file_name(true), "config.dev.json");
+        assert_eq!(config_file_name(false), "config.json");
     }
 
     #[test]

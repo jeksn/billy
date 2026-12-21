@@ -28,6 +28,9 @@ src-tauri/src/
   devices.rs             volume scan, device profiles, upload/eject
   calibre.rs             reads Calibre's metadata.db
   config.rs              ~/Library/Application Support/dev.billy/config.json
+                         (prod) or config.dev.json (dev, defaults to
+                         ~/billy-scratch-library; override with
+                         BILLY_DEV_LIBRARY_PATH)
   error.rs               AppError (serialises to its Display string)
 ```
 
@@ -37,6 +40,9 @@ src-tauri/src/
   `config.json`). Layout is Calibre-style:
   `Author/Title (id)/Title - Author.ext` + `cover.jpg` in the same folder.
 - Database: `<library root>/billy.db` — it travels with the library.
+  `pnpm tauri dev` reads/writes `config.dev.json` and defaults to
+  `~/billy-scratch-library`, leaving the real config (`config.json`) and
+  library alone; set `BILLY_DEV_LIBRARY_PATH` to point dev elsewhere.
   - `books(id TEXT PK, title, author, format, file_path, cover_path, year,
     file_size, imported_at)` — `file_path`/`cover_path` are **relative** to the
     library root.
@@ -92,7 +98,8 @@ Long imports take a `Channel<ImportEvent>` and report progress as
    through `run_blocking()` — never block the UI thread, and never hold the
    `SharedState` mutex across an `.await`.
 7. `progress.book_id` is a PRIMARY KEY, so opening a book in a smoke test
-   overwrites the user's real position. Test on a scratch library.
+   overwrites the user's real position. Test on a scratch library; dev mode
+   already defaults to `~/billy-scratch-library` via `config.dev.json`.
 
 ## Reader specifics (`src/components/reader-view.tsx`)
 
@@ -194,5 +201,12 @@ warns about that combination.
   continues.
 - shadcn/ui components live in `src/components/ui/` and are not edited by hand
   without reason.
+- App shell is `h-svh` with `overflow-hidden`; the library scrolls inside
+  `<main className="min-h-0 flex-1 overflow-y-auto overscroll-none">`.
+  `html, body` are `overscroll-none` with body `overflow-hidden`, so the
+  header/footer stay pinned and the WebView never rubber-bands past them.
+- Settings uses `src/components/settings-dialog.tsx` (the same top-anchored
+  `Dialog` pattern and blurred backdrop as the Cmd+K palette), not a side
+  `Sheet`. The `Sheet` is still used for the book details sidebar.
 - `usePersistentState` wraps localStorage for view preferences.
 - Toasts via `sonner`; errors say what failed.
