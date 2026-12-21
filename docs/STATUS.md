@@ -69,7 +69,8 @@ Checked by running `pnpm tauri dev` against the real library at
   and deletion with the book.
 - **Cmd+K command palette.** Verified in the headless-Chromium harness against
   the scratch library: the dialog shows matching book rows inside the palette
-  (cover, author, progress, format, device marker) with no backdrop blur; typing
+  (cover, author, progress, format, device marker) over a dimmed, blurred
+  library backdrop; typing
   filters live; `↑`/`↓` move the selection; Enter opens the details sheet and
   `⌘Enter` opens the reader; Format/Status/Author/Year/Device menus and
   removable filter chips update results; Backspace on an empty query removes the

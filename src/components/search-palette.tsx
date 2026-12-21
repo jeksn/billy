@@ -320,7 +320,6 @@ export function SearchPalette({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="top-[12vh] flex max-h-[70vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-        overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-none"
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">

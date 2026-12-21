@@ -19,8 +19,8 @@ parked ACSM/Adobe DRM and conversion research.
 - [x] Command palette (Cmd+K): live book results inside the palette (cover,
       author, progress, format, on-device marker), keyboard navigation
       (`↑`/`↓`, Enter for details, `⌘Enter` to read), compact filter menus and
-      removable active-filter chips for author/format/status/year/device, no
-      blurred background
+      removable active-filter chips for author/format/status/year/device over a
+      dimmed, blurred library backdrop
 - [x] Book details sidebar with reveal-in-folder
 - [x] Settings pane: theme (system/light/dark), layout, sort, library
 - [x] Native-feeling chrome: overlay titlebar, drag region, dark mode
