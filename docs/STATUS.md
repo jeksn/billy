@@ -7,7 +7,8 @@ it is the first thing a new agent (or future you) should read.
 Last updated: after EPUB search and per-book bookmarks shipped on top of the
 in-app PDF viewer, asset-protocol reader, page numbers, and working font-size
 control (see `docs/ROADMAP.md` for the shipped list and
-`docs/ARCHITECTURE.md` for why).
+`docs/ARCHITECTURE.md` for why). ACSM/Adobe DRM and conversion research is
+recorded and parked in `docs/ACSM_DRM_RESEARCH.md`.
 
 ## Verified working (end to end, on this machine)
 
@@ -85,6 +86,9 @@ cd src-tauri && cargo check && cargo test   # 28 Rust tests
 - EPUB search lists every match grouped by chapter and jumps on click; it has
   no next/previous-match stepping and rescans the whole book on each query.
   Bookmarks are listed in creation order and cannot be renamed.
+- No in-app ACSM/Adobe DRM handling or ebook-to-EPUB conversion; parked in
+  [ACSM_DRM_RESEARCH.md](ACSM_DRM_RESEARCH.md). Interim: convert an owned ACSM
+  externally (e.g. acsm-converter.com) to EPUB, then import the EPUB.
 - "On device" state is re-scanned from the volume every time; not persisted in
   `billy.db`.
 - Eject is macOS-only (`diskutil eject`, from the device chip); no Windows/Linux

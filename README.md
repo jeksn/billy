@@ -80,5 +80,6 @@ cd src-tauri && cargo test
 
 - `src/` — React frontend (Vite, Tailwind v4, shadcn/ui)
 - `src-tauri/` — Rust backend (SQLite via rusqlite, EPUB/PDF metadata extraction)
-- `docs/` — [roadmap](docs/ROADMAP.md), [status](docs/STATUS.md), and
-  [architecture notes](docs/ARCHITECTURE.md)
+- `docs/` — [roadmap](docs/ROADMAP.md), [status](docs/STATUS.md),
+  [architecture notes](docs/ARCHITECTURE.md), and
+  [parked ACSM/DRM research](docs/ACSM_DRM_RESEARCH.md)

@@ -5,7 +5,8 @@ features. Check items off as they ship.
 
 Companion docs: [STATUS.md](STATUS.md) for what is verified today and what is
 known broken, [ARCHITECTURE.md](ARCHITECTURE.md) for the code map and the
-non-obvious rules.
+non-obvious rules, and [ACSM_DRM_RESEARCH.md](ACSM_DRM_RESEARCH.md) for the
+parked ACSM/Adobe DRM and conversion research.
 
 ## Done
 
@@ -82,6 +83,16 @@ non-obvious rules.
 - [ ] "On device" tracking persisted in billy.db (currently re-scanned)
 - [ ] MTP support via `mtp-rs` for USB-C Kindles
 - [ ] Kindle format conversion (AZW3/MOBI — big, separate item)
+
+## Parked
+
+- [ ] In-app ACSM import, Adobe DRM removal, and ebook-to-EPUB conversion —
+      research and design parked in
+      [ACSM_DRM_RESEARCH.md](ACSM_DRM_RESEARCH.md). Interim workflow: convert
+      owned ACSM files externally (e.g. the hosted
+      <https://www.acsm-converter.com> service) to EPUB and import the EPUB
+      into billy. The research points at a separate standalone helper rather
+      than bloating billy or depending on Calibre.
 
 ---
 
