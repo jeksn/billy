@@ -186,6 +186,12 @@ warns about that combination.
 ## Frontend conventions
 
 - Path alias `@/` → `src/`; `cn` is a package providing `cn()`.
+- Cmd+K opens `src/components/search-palette.tsx`. `App.tsx` owns the filter
+  state and derives the filtered book list; the palette renders those results
+  inside the dialog instead of blurring the library behind it. Filter menus
+  close after selection and return focus to the search input so keyboard flow
+  continues; the dialog overlay passes `backdrop-blur-none` (via
+  `DialogContent.overlayClassName`).
 - shadcn/ui components live in `src/components/ui/` and are not edited by hand
   without reason.
 - `usePersistentState` wraps localStorage for view preferences.

@@ -25,10 +25,10 @@ import { ReaderView } from '@/components/reader-view'
 import { SettingsSheet } from '@/components/settings-sheet'
 import {
   EMPTY_FILTERS,
-  SearchDialog,
+  SearchPalette,
   hasActiveFilters,
   type Filters,
-} from '@/components/search-dialog'
+} from '@/components/search-palette'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -810,15 +810,18 @@ export default function App() {
           : `${filtered.length} of ${books.length} books`}
       </footer>
 
-      <SearchDialog
+      <SearchPalette
         open={searchOpen}
         onOpenChange={setSearchOpen}
         books={books}
+        results={filtered}
+        progressMap={progressMap}
         filters={activeFilters}
         onFiltersChange={setFilters}
-        resultCount={filtered.length}
         devices={devices}
         isOnDevice={isOnDevice}
+        onOpenBook={(book) => setSelectedBook(book)}
+        onReadBook={(book) => setReadingBook(book)}
       />
 
       <SettingsSheet

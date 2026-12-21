@@ -7,7 +7,7 @@ A lean ebook library manager for EPUB and PDF, built with Tauri v2, React, and T
 - Stores your books in `~/Billy Library` (Calibre-style layout: `Author/Title (id)/Title - Author.epub` + `cover.jpg`), self-contained and easy to back up
 - Imports files or whole folders, extracting title, author, publication year, and cover from EPUB metadata
 - Imports from an existing Calibre library using its `metadata.db` (books are copied, Calibre is never touched)
-- Search with author, format, year, and on-device filters (Cmd+K)
+- Search from a Cmd+K command palette with live book results, keyboard navigation, and author/format/status/year/on-device filters
 - In-app readers for EPUB (foliate-js) and PDF (pdf.js), with reading position
   saved to the library database, page numbers shown on hover or always,
   per-book bookmarks, and search inside EPUBs

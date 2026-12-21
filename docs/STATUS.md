@@ -4,11 +4,12 @@ Where the project stands right now: what is verified, what is wired up but
 unproven, and what is known to be broken. Update this file when that changes —
 it is the first thing a new agent (or future you) should read.
 
-Last updated: after EPUB search and per-book bookmarks shipped on top of the
-in-app PDF viewer, asset-protocol reader, page numbers, and working font-size
-control (see `docs/ROADMAP.md` for the shipped list and
-`docs/ARCHITECTURE.md` for why). ACSM/Adobe DRM and conversion research is
-recorded and parked in `docs/ACSM_DRM_RESEARCH.md`.
+Last updated: Cmd+K is now a results-first command palette (see
+`docs/ROADMAP.md` for the shipped list and `docs/ARCHITECTURE.md` for why).
+EPUB search and per-book bookmarks shipped earlier on top of the in-app PDF
+viewer, asset-protocol reader, page numbers, and working font-size control.
+ACSM/Adobe DRM and conversion research is recorded and parked in
+`docs/ACSM_DRM_RESEARCH.md`.
 
 ## Verified working (end to end, on this machine)
 
@@ -66,6 +67,13 @@ Checked by running `pnpm tauri dev` against the real library at
   `billy.db`, added from the panel, shown in the list, and PDF page:1 taken
   and listed; Rust tests cover bookmark upsert, ordering, per-book scoping,
   and deletion with the book.
+- **Cmd+K command palette.** Verified in the headless-Chromium harness against
+  the scratch library: the dialog shows matching book rows inside the palette
+  (cover, author, progress, format, device marker) with no backdrop blur; typing
+  filters live; `↑`/`↓` move the selection; Enter opens the details sheet and
+  `⌘Enter` opens the reader; Format/Status/Author/Year/Device menus and
+  removable filter chips update results; Backspace on an empty query removes the
+  last chip; no-match state shows a clear action; Escape closes.
 - PDF bytes are readable by the frontend (`readBook()` returned 19 116 467
   bytes for a 19 MB PDF), which is what the PDF cover renderer needs.
 

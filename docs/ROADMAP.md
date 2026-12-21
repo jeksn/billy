@@ -16,7 +16,11 @@ parked ACSM/Adobe DRM and conversion research.
       (title, author)
 - [x] Import from Calibre (`metadata.db`, covers, pubdate backfill on rerun)
 - [x] Grid + list views, grid density, sort (author/title/recent/year)
-- [x] Search modal (Cmd+K): text + author/format/year filters
+- [x] Command palette (Cmd+K): live book results inside the palette (cover,
+      author, progress, format, on-device marker), keyboard navigation
+      (`↑`/`↓`, Enter for details, `⌘Enter` to read), compact filter menus and
+      removable active-filter chips for author/format/status/year/device, no
+      blurred background
 - [x] Book details sidebar with reveal-in-folder
 - [x] Settings pane: theme (system/light/dark), layout, sort, library
 - [x] Native-feeling chrome: overlay titlebar, drag region, dark mode
