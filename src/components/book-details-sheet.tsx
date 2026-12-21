@@ -98,7 +98,7 @@ export function BookDetailsSheet({
   return (
     <Sheet open={book !== null} onOpenChange={(open) => !open && onClose()}>
       {book && (
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
+        <SheetContent className="w-full gap-0 overflow-y-auto overscroll-none sm:max-w-md">
           <div className="flex justify-center p-6 pt-12">
             <button
               type="button"

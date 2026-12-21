@@ -12,12 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Switch } from '@/components/ui/switch'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { ReaderDevice } from '@/lib/api'
 import type { DeviceSettings } from '@/lib/device-settings'
@@ -41,7 +41,7 @@ const SORT_OPTIONS = [
   { value: 'year', label: 'Year' },
 ] as const
 
-export function SettingsSheet({
+export function SettingsDialog({
   open,
   onOpenChange,
   libraryPath,
@@ -79,19 +79,19 @@ export function SettingsSheet({
   const { theme, setTheme } = useTheme()
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
-        <SheetHeader className="px-6 pt-6">
-          <SheetTitle className="flex items-center gap-2">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="top-[12vh] flex max-h-[76vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+        <DialogHeader className="border-b px-6 py-4 pr-10">
+          <DialogTitle className="flex items-center gap-2">
             <SettingsIcon className="size-4" />
             Settings
-          </SheetTitle>
-          <SheetDescription className="sr-only">
-            Manage appearance, library location, and imports.
-          </SheetDescription>
-        </SheetHeader>
+          </DialogTitle>
+          <DialogDescription>
+            Appearance, layout, library, and device defaults.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="flex flex-col gap-6 px-6 pt-2 pb-6">
+        <div className="flex flex-col gap-6 overflow-y-auto overscroll-none px-6 py-5">
           <section className="flex flex-col gap-2">
             <h2 className="text-xs font-medium text-muted-foreground">
               Appearance
@@ -234,7 +234,7 @@ export function SettingsSheet({
             </Button>
           </section>
         </div>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

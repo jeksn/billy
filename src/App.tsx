@@ -23,7 +23,7 @@ import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog'
 import { LibrarySetup } from '@/components/library-setup'
 import { PdfReaderView } from '@/components/pdf-reader-view'
 import { ReaderView } from '@/components/reader-view'
-import { SettingsSheet } from '@/components/settings-sheet'
+import { SettingsDialog } from '@/components/settings-dialog'
 import {
   EMPTY_FILTERS,
   SearchPalette,
@@ -630,11 +630,11 @@ export default function App() {
   )
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex h-svh flex-col overflow-hidden">
       <header
         data-tauri-drag-region
         className={cn(
-          'sticky top-0 z-20 flex items-center gap-3 bg-muted/40 px-6 py-3.5 backdrop-blur',
+          'flex shrink-0 items-center gap-3 bg-muted/40 px-6 py-3.5 backdrop-blur',
           IS_MAC && 'pl-20',
         )}
       >
@@ -727,7 +727,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 bg-muted/40 p-6">
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-none bg-muted/40 p-6">
         {currentlyReading.length > 0 && !hasActiveFilters(activeFilters) && (
           <section className="mb-6 flex flex-col gap-3 rounded-xl border bg-background/70 p-4">
             <h2 className="text-sm font-medium">Continue reading</h2>
@@ -817,7 +817,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="sticky bottom-0 bg-muted/40 px-6 py-1.5 text-xs text-muted-foreground backdrop-blur">
+      <footer className="shrink-0 bg-muted/40 px-6 py-1.5 text-xs text-muted-foreground backdrop-blur">
         {filtered.length === books.length
           ? `${books.length} ${books.length === 1 ? 'book' : 'books'}`
           : `${filtered.length} of ${books.length} books`}
@@ -837,7 +837,7 @@ export default function App() {
         onReadBook={(book) => setReadingBook(book)}
       />
 
-      <SettingsSheet
+      <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         libraryPath={summary.libraryPath}

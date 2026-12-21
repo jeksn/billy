@@ -536,7 +536,7 @@ export function SearchPalette({
 
         <div
           ref={listRef}
-          className="max-h-[min(48vh,420px)] min-h-0 overflow-y-auto overscroll-contain p-1.5"
+          className="max-h-[min(48vh,420px)] min-h-0 overflow-y-auto overscroll-none p-1.5"
         >
           {results.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
